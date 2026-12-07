@@ -39,10 +39,30 @@ holds only the narrowed set.
 ## A new workspace from this manifest
 
 ```powershell
+python -m venv pmc-ws/.venv                 # Python 3.12 is what was measured
+$env:PATH = "$PWD/pmc-ws/.venv/Scripts;$env:PATH"
+pip install west
 west init -m https://github.com/NoahChristian/Portenta_Machine_Control_Explorer pmc-ws
 cd pmc-ws
 west update
+west packages pip --install
+pip install cmake==4.4.5 ninja==1.13.2
+west blobs fetch hal_infineon
+git clone https://github.com/NoahChristian/Arduino_HTTP_HTML
 ```
+
+`west update` does not fetch binary blobs. The Portenta's WiFi module, a
+Murata 1DX built on the Infineon 4343W, needs its firmware and regulatory
+(CLM, country locale matrix) files from `hal_infineon`. Without them CMake
+stops in `whd-expansion/CMakeLists.txt` with "file SIZE requested of path that
+is not readable". Each blob is checked against a SHA-256 hash in the pinned
+`hal_infineon` commit, so the blobs are pinned exactly like the source.
+
+`west packages pip --install` installs Zephyr's Python requirements, which do
+**not** include CMake or Ninja; the last line before the clone does. Without
+it `tools/build.ps1` stops and says which one is missing. `Arduino_HTTP_HTML`
+goes in the workspace root, which is beside this repository, where the build
+looks for it.
 
 This repository lands at `pmc-ws/Portenta_Machine_Control_Explorer`, Zephyr
 at `pmc-ws/zephyr`. `tools/build.ps1` takes the repository's parent as the
@@ -100,6 +120,33 @@ only `refs/heads/manifest-rev`.
   with `west.yml` in place: `zephyr.signed.bin` 1,156,859 bytes, 73.55% of
   slot0. MCUboot was not rebuilt.
 
-**Not done:** `west update` and a build in a fresh workspace from this
-manifest. The check above proves the manifest selects the same commits as the
-workspace that builds, not that a clone from scratch builds.
+### From scratch, the same day
+
+A new workspace was made from the published repository by the steps above,
+with Python 3.12, and `tools/build.ps1 -Pristine` built it. What it found:
+
+- **Every project at its pin.** `west compare` was empty, and each project's
+  `HEAD` equaled its `revision:`, with 0 mismatches.
+- **Two steps were missing from every document here**, and both are above
+  now. CMake and Ninja: Zephyr's requirements do not install them, and west
+  said only "CMake is not installed or cannot be found", so `build.ps1` now
+  checks for both itself and prints the install line. The Infineon blobs:
+  `west update` does not fetch them. `west blobs fetch hal_infineon` fetched
+  87, all matching their hashes, with no license prompt.
+- **The image matched the bench build except for the boot banner.** Both used
+  repository commit `acee802` and `Arduino_HTTP_HTML` `38d54ae` (v0.11.0).
+  `zephyr.bin` came out 28 bytes shorter: 1,156,680 against 1,156,708. A
+  string-by-string diff of the two images found the build time, pointer
+  bytes moved by the shift, and one real difference. The banner carried only
+  the 12-digit abbreviated hash instead of `v4.5.0-2961-g7cd4b562b30a`,
+  because the test cloned with `--depth=1`, which fetches no tags, so
+  `git describe` had nothing to describe the commit from. A plain `west update` fetches tags. The test used the shallow clone
+  only to save time.
+- **Three compiler warnings**, two "Macro is deprecated" in `app/src/temp.c`
+  and an unused variable in Zephyr's `drivers/sdhc/sdhc_stm32.c`. Both come
+  from source that is identical in the two workspaces.
+
+**Not done:** MCUboot built from scratch, and a from-scratch build on a
+machine other than this one. The repository, Zephyr, every module and
+`Arduino_HTTP_HTML` came from GitHub; the SDK and the signing key were the
+ones already on this machine.

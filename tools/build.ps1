@@ -79,6 +79,20 @@ foreach ($required in @($workspace, $venvScripts, $sdk)) {
     }
 }
 
+# Zephyr's requirements files do not install CMake or Ninja, so a venv made by
+# following them has neither, and west then says only "CMake is not installed
+# or cannot be found". Measured 2026-12-07 in a workspace made from west.yml.
+foreach ($tool in @('cmake.exe', 'ninja.exe')) {
+    if (-not (Test-Path (Join-Path $venvScripts $tool))) {
+        throw @"
+$tool is not in $venvScripts.
+
+Install both into the workspace's venv, at the versions this was measured with:
+    $(Join-Path $venvScripts 'python.exe') -m pip install cmake==4.4.5 ninja==1.13.2
+"@
+    }
+}
+
 # PATH first: cmake and ninja are in the venv, not on the system PATH.
 $env:PATH = "$venvScripts;$env:PATH"
 $env:ZEPHYR_BASE = Join-Path $workspace 'zephyr'
