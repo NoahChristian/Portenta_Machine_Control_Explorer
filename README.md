@@ -250,7 +250,9 @@ serves the previous page.
 
 Pinned toolchain, because the HTTP server is marked experimental upstream and
 several Kconfig symbols moved recently: Zephyr 4.5.99, SDK 1.0.1,
-arm-zephyr-eabi gcc 14.3.0.
+arm-zephyr-eabi gcc 14.3.0. `west.yml` pins Zephyr and every module to an
+exact commit; `west init -m <this repository>` builds a workspace from it.
+See [docs/WEST.md](docs/WEST.md).
 
 ### Your own signing key, before the first bootloader build
 
