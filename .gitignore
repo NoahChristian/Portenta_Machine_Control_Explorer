@@ -9,12 +9,18 @@ secrets.h
 # Which board this bench may flash
 tools/bench.local.ps1
 
-# Signing keys, and the fragments naming their absolute paths
+# Signing keys, and the fragments naming their absolute paths. `**/` because a
+# pattern holding a slash otherwise matches only at the top of the repository,
+# and a clone kept under archive/ carries its own copy of each fragment.
 *.pem
 *.key
 *.priv
-mcuboot/pmc-key.conf
-app/mcuboot-key.conf
+**/mcuboot/pmc-key.conf
+**/app/mcuboot-key.conf
+
+# Local archives, such as a west workspace kept as evidence of a build. Each
+# holds a full clone of this repository and gigabytes of Zephyr.
+archive/
 
 # Firmware images, by extension and not only by directory
 *.bin
