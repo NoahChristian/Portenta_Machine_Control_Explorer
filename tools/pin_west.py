@@ -56,6 +56,8 @@ def run(args, cwd):
     return r.stdout
 
 
+# The rule in tools/workspace.ps1, repeated because Python cannot dot-source
+# PowerShell. Change both, and tools/test_flash0.sh, together.
 def find_workspace(arg):
     if arg:
         ws = Path(arg)
@@ -124,17 +126,29 @@ def main():
     ap.add_argument("--workspace")
     ap.add_argument("--check", action="store_true",
                     help="compare west.yml with the workspace, write nothing")
+    ap.add_argument("--against", metavar="FILE",
+                    help="with --check, compare FILE instead of west.yml; the "
+                         "pre-commit hook passes the staged blob here")
+    ap.add_argument("--label", help="with --against, what to call FILE in messages")
     a = ap.parse_args()
+    if a.against and not a.check:
+        ap.error("--against needs --check")
 
     ws = find_workspace(a.workspace)
     text = build_manifest(ws)
     if a.check:
-        have = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
+        path = Path(a.against) if a.against else OUT
+        # newline="" keeps CRLF visible as a difference rather than hiding it.
+        have = ""
+        if path.exists():
+            with open(path, encoding="utf-8", newline="") as f:
+                have = f.read()
+        label = a.label or path.name
         if have != text:
-            print(f"pin_west: west.yml does not match the workspace at {ws}; "
+            print(f"pin_west: {label} does not match the workspace at {ws}; "
                   "run python tools/pin_west.py", file=sys.stderr)
             return 1
-        print(f"pin_west: west.yml matches {ws}")
+        print(f"pin_west: {label} matches {ws}")
         return 0
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)

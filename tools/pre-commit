@@ -345,6 +345,31 @@ else
   fail=1
 fi
 
+# --- 17. west.yml, against the workspace that built ------------------------
+#
+# Every SHA in west.yml is meant to be a tree that was built, and
+# tools/pin_west.py writes it from the workspace for that reason. A SHA edited
+# by hand is still 40 hex digits and still passes `west manifest --validate`;
+# `west update` then checks out a tree nobody has compiled. So when west.yml or
+# its generator is staged, the STAGED blob is compared with what pin_west.py
+# would write from the workspace now.
+#
+# A missing workspace is a FAILURE, not a pass: with no workspace there is
+# nothing to say the new pins were built, and that is what this asks.
+if git diff --cached --name-only --diff-filter=ACM | grep -qE '^(west\.yml|tools/pin_west\.py)$'; then
+  staged_west=$(mktemp)
+  if ! git show :west.yml > "$staged_west" 2>/dev/null; then
+    say "BLOCKED: west.yml is not in the index, so there is nothing to check."
+    fail=1
+  elif ! python tools/pin_west.py --check --against "$staged_west" --label "staged west.yml"; then
+    say ""
+    say "The staged west.yml does not name the workspace's checkouts. Build in"
+    say "the workspace, then run:  python tools/pin_west.py"
+    fail=1
+  fi
+  rm -f "$staged_west"
+fi
+
 # --- Checks not yet registered ----------------------------------------------
 #
 # Each is added HERE, as a fail-if-missing block, on the same commit that first
