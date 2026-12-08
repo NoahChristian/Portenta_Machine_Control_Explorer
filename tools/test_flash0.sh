@@ -147,9 +147,22 @@ run ok_comment_inside_bare.dtsi  0
 # neither a Zephyr tree nor any other port checked out. Set
 # FLASH0_EXTRA_DTS to a further devicetree file to include it here - the
 # sibling port this partition file derives from is the reason that exists.
+#
+# The workspace is found by the rule in tools/workspace.ps1, repeated here
+# because sh cannot dot-source PowerShell: the repository's parent when that
+# holds .west, else $HOME/zephyrproject. With only the second, a workspace
+# made from west.yml was never the one tested: the board file was read from
+# $HOME/zephyrproject when that existed, a different Zephyr checkout, and
+# skipped when it did not, and both reported "all cases behaved". Measured
+# 2026-12-07.
+if [ -d "$here/../../.west" ]; then
+    ws=$(cd "$here/../.." && pwd)
+else
+    ws="$HOME/zephyrproject"
+fi
 echo "real files (skipped if absent):"
 for real in \
-    "$HOME/zephyrproject/zephyr/boards/arduino/portenta_h7/arduino_portenta_h7_stm32h747xx_m7.dts" \
+    "$ws/zephyr/boards/arduino/portenta_h7/arduino_portenta_h7_stm32h747xx_m7.dts" \
     ${FLASH0_EXTRA_DTS:+"$FLASH0_EXTRA_DTS"} \
     "$here/../pmc-partitions.dtsi"
 do

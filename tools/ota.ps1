@@ -77,11 +77,21 @@ $repo = Split-Path -Parent $PSScriptRoot
 # Invoke-ZShell used to be.
 . (Join-Path $PSScriptRoot 'pmcshell.ps1')
 
-$venv = Join-Path $HOME 'zephyrproject\.venv\Scripts'
+. (Join-Path $PSScriptRoot 'workspace.ps1')
+$venv = Join-Path (Get-PmcWorkspace) '.venv\Scripts'
 $smpmgr = Join-Path $venv 'smpmgr.exe'
 $img = Join-Path $repo 'build\app\zephyr\zephyr.signed.bin'
 
-if (-not (Test-Path $smpmgr)) { throw "smpmgr not found at $smpmgr" }
+# Zephyr's requirements do not install smpmgr, so a venv set up by following
+# them, as docs/WEST.md describes, does not have it.
+if (-not (Test-Path $smpmgr)) {
+    throw @"
+smpmgr not found at $smpmgr.
+
+Install it into the workspace's venv, at the version this was measured with:
+    $(Join-Path $venv 'python.exe') -m pip install smpmgr==0.20.2
+"@
+}
 if (-not (Test-Path $img)) {
     throw "missing $img - run tools/build.ps1 -Mcuboot first"
 }

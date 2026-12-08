@@ -47,6 +47,7 @@ cd pmc-ws
 west update
 west packages pip --install
 pip install cmake==4.4.5 ninja==1.13.2
+pip install smpmgr==0.20.2                  # only for tools/ota.ps1
 west blobs fetch hal_infineon
 git clone https://github.com/NoahChristian/Arduino_HTTP_HTML
 ```
@@ -65,12 +66,14 @@ goes in the workspace root, which is beside this repository, where the build
 looks for it.
 
 This repository lands at `pmc-ws/Portenta_Machine_Control_Explorer`, Zephyr
-at `pmc-ws/zephyr`. `tools/build.ps1` takes the repository's parent as the
+at `pmc-ws/zephyr`. Every tool here takes the repository's parent as the
 workspace when that parent holds `.west`, and falls back to
-`$HOME/zephyrproject` otherwise. It still expects a Python virtual environment
-at `<workspace>/.venv` holding west, CMake and Ninja, and the Zephyr SDK
-(software development kit) 1.0.1 at `$HOME/zephyr-sdk-1.0.1`. Only the Arm
-toolchain is needed, and west installs it:
+`$HOME/zephyrproject` otherwise: `tools/workspace.ps1` for `build.ps1` and
+`ota.ps1`, with the same rule repeated in `pin_west.py` and `test_flash0.sh`.
+The build expects a Python virtual environment at `<workspace>/.venv` holding
+west, CMake and Ninja, and the Zephyr SDK (software development kit) 1.0.1 at
+`$HOME/zephyr-sdk-1.0.1`. Only the Arm toolchain is needed, and west installs
+it:
 
 ```powershell
 $env:PATH = "<workspace>/.venv/Scripts;$env:PATH"
@@ -82,9 +85,6 @@ and without it `west sdk install` stops at "CMake is not installed or cannot
 be found" before downloading anything. On Windows it then reports the host
 tools as skipped; the build does not need them. Measured 2026-12-07: a 76 MB
 download, 814 MB installed, and `arm-zephyr-eabi-gcc` reporting 14.3.0.
-
-`tools/ota.ps1` and `tools/test_flash0.sh` still look only in
-`$HOME/zephyrproject`.
 
 ## Moving to a newer Zephyr
 

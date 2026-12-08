@@ -64,14 +64,8 @@ $ErrorActionPreference = 'Stop'
 # Everything is relative to the repository, never to the caller's directory,
 # and never to an absolute path under one account - this file is committed.
 $repo = Split-Path -Parent $PSScriptRoot
-# A workspace made from west.yml (`west init -m <this repo>`) holds this repo
-# as its manifest repository, so its parent is the workspace. Otherwise fall
-# back to the stock Zephyr location. tools/pin_west.py resolves it the same
-# way, so the tree that builds is the tree that gets pinned.
-$workspace = Split-Path -Parent $repo
-if (-not (Test-Path (Join-Path $workspace '.west'))) {
-    $workspace = Join-Path $HOME 'zephyrproject'
-}
+. (Join-Path $PSScriptRoot 'workspace.ps1')
+$workspace = Get-PmcWorkspace
 $venvScripts = Join-Path $workspace '.venv\Scripts'
 $sdk = Join-Path $HOME 'zephyr-sdk-1.0.1'
 
