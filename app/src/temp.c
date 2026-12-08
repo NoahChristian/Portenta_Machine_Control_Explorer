@@ -89,7 +89,7 @@ uint8_t pmc_temp_wires_get(void)
  */
 static const struct spi_dt_spec rtd_raw =
 	SPI_DT_SPEC_GET(DT_NODELABEL(pmc_rtd),
-			SPI_OP_MODE_MASTER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
+			SPI_OP_MODE_CONTROLLER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
 
 #define RTD_REG_CONFIG 0x00
 #define RTD_REG_FAULT  0x07
@@ -457,7 +457,7 @@ static int select_channel(uint8_t n)
  */
 static const struct spi_dt_spec tc_raw =
 	SPI_DT_SPEC_GET(DT_NODELABEL(pmc_tc),
-			SPI_OP_MODE_MASTER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
+			SPI_OP_MODE_CONTROLLER | SPI_WORD_SET(8) | SPI_TRANSFER_MSB);
 
 static uint32_t read_tc_word(void)
 {
