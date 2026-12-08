@@ -37,7 +37,9 @@
     turnaround for a one-line application change.
 
 .PARAMETER Pristine
-    Delete the build directory first (west build -p always).
+    Delete the build directory first. Deleted here rather than with
+    `west build -p always`, which works only while the workspace is where the
+    build directory was made: see the comment above the deletion.
 
 .EXAMPLE
     pwsh tools/build.ps1
@@ -103,7 +105,24 @@ $board  = 'arduino_portenta_h7/stm32h747xx/m7'
 $shield = 'arduino_portenta_machine_control'
 $west   = Join-Path $venvScripts 'west.exe'
 
-$pristineArgs = if ($Pristine) { @('-p', 'always') } else { @() }
+# -Pristine DELETES THE BUILD DIRECTORIES ITSELF instead of passing
+# `-p always` to west. West cleans by running cmake/pristine.cmake from the
+# ZEPHYR_BASE recorded in the build directory's CMakeCache.txt, not the one set
+# above. Once the workspace has moved, that path is gone, and the clean fails
+# with "Not a file: .../zephyr/cmake/pristine.cmake", naming the old location
+# and not the move. Measured 2026-12-07 after moving a workspace made from
+# west.yml. Deleting the directory has the same result and reads nothing
+# from the old build.
+if ($Pristine) {
+    $dirs = @(Join-Path $repo 'build\app')
+    if ($Mcuboot) { $dirs += Join-Path $repo 'build\mcuboot' }
+    foreach ($d in $dirs) {
+        if (Test-Path $d) {
+            Write-Host "  pristine: deleting $d" -ForegroundColor DarkGray
+            Remove-Item -Recurse -Force $d
+        }
+    }
+}
 
 # --- MCUboot ----------------------------------------------------------------
 if ($Mcuboot) {
@@ -131,7 +150,7 @@ Documents/Arduino/mcuboot-signing/. See mcuboot/README.md.
     ) -join ';'
 
     Write-Host "==> MCUboot" -ForegroundColor Cyan
-    & $west build @pristineArgs -b $board $mcubootSrc -d (Join-Path $repo 'build\mcuboot') -- `
+    & $west build -b $board $mcubootSrc -d (Join-Path $repo 'build\mcuboot') -- `
         "-DEXTRA_DTC_OVERLAY_FILE=$(Join-Path $repo 'mcuboot\pmc.overlay')" `
         "-DEXTRA_CONF_FILE=$confList" `
         '-DCONFIG_CONSOLE=n' `
@@ -182,7 +201,7 @@ if ($ExtraArgs.Count -gt 0) {
     $appArgs += $ExtraArgs
 }
 
-& $west build @pristineArgs -b $board (Join-Path $repo 'app') -d (Join-Path $repo 'build\app') -- @appArgs
+& $west build -b $board (Join-Path $repo 'app') -d (Join-Path $repo 'build\app') -- @appArgs
 if ($LASTEXITCODE -ne 0) { throw "application build failed" }
 
 # --- What was produced ------------------------------------------------------
