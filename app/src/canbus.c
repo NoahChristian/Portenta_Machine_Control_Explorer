@@ -175,10 +175,8 @@ int pmc_can_init(void)
 
 	if (device_is_ready(stb_port)) {
 		/*
-		 * Driven LOW at init. On the common convention that is the
-		 * transceiver's normal, listening mode - but see canbus.h:
-		 * the polarity is not confirmed on this carrier, and the panel
-		 * reports the level rather than a meaning.
+		 * Driven LOW at init: the transceiver's normal mode. High is
+		 * standby - measured, see canbus.h.
 		 */
 		rc = gpio_pin_configure(stb_port, STB_PIN, GPIO_OUTPUT_INACTIVE);
 		if (rc == 0) {
@@ -538,9 +536,10 @@ bool pmc_can_stb(bool high, char *detail, size_t cap)
 	stb_level = high ? 1U : 0U;
 
 	(void)snprintk(detail, cap,
-		       "STB driven %s. Which mode that selects is NOT "
-		       "confirmed on this carrier - watch whether frames move.",
-		       high ? "HIGH" : "LOW");
+		       "STB driven %s: %s.",
+		       high ? "HIGH" : "LOW",
+		       high ? "transceiver in standby, nothing reaches the bus"
+			    : "transceiver in normal mode");
 	return true;
 }
 
@@ -724,8 +723,9 @@ static int cmd_can(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "mode     %s, %u bit/s, %s",
 		    s.loopback ? "LOOPBACK (no wire)" : "normal",
 		    s.bitrate, s.started ? "started" : "stopped");
-	shell_print(sh, "STB      PA13 driven %s (meaning unconfirmed)",
-		    s.stb_level ? "HIGH" : "LOW");
+	shell_print(sh, "STB      PA13 driven %s (%s)",
+		    s.stb_level ? "HIGH" : "LOW",
+		    s.stb_level ? "standby" : "normal");
 	shell_print(sh, "errors   tx %u  rx %u  (controller's own counters)",
 		    s.tx_err_cnt, s.rx_err_cnt);
 

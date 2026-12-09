@@ -7,8 +7,8 @@ somebody can pick up.
 **Measurements the board is wired for and has not taken are NOT here.** They
 live in
 [MEASURED.md's TBD section](MEASURED.md#tbd---measurements-this-board-is-wired-for-and-has-not-taken),
-each naming the thing to connect and the number that settles it: CAN
-standby polarity, an ENC0 count, a temperature from a real probe, a
+each naming the thing to connect and the number that settles it: an ENC0
+count, a temperature from a real probe, a
 reply from a second RS485 station, and the DO and PDIO channel maps at the
 connector. One list, in the file whose job is evidence — copying them here
 would make two lists that disagree within a month.
@@ -57,8 +57,9 @@ The same day a master on the other end read back the whole object
 dictionary, started and stopped the heartbeat over SDO, and scanned all 127
 ids to find node 5 alone. **The node is done as a bring-up tool.**
 
-*Waiting on:* nothing. STB polarity is the one CAN measurement left, and it
-is in MEASURED.md's TBD list.
+*Waiting on:* nothing. STB polarity was settled the same day, high being
+standby. The one CAN row left in MEASURED.md's TBD list is why loopback is
+internal, which needs a register read rather than a second node.
 
 **CANopenNode** for PDOs and a real object dictionary is now unblocked on the
 wire's side. The reason to wait was that debugging a stack and an unproven bus

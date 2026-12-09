@@ -978,8 +978,9 @@
       measured: the TX pin stays recessive through 144,000 samples, so
       <em>nothing reaches the transceiver</em>. It tests the controller,
       the filter and this panel, and no hardware past the MCU</span>
-    <span>STB is on PA13, which is also SWDIO; its polarity is not confirmed
-      on this carrier</span>
+    <span>STB is on PA13, which is also SWDIO. <b>High is standby</b>
+      &mdash; measured: frames stop reaching the bus &mdash; and low is
+      normal</span>
   </p>
 </div>
 

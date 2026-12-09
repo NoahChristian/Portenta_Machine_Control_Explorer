@@ -15,8 +15,8 @@ thing to edit, and its text previews in a browser as it stands.
 
 #include <HtmlTplPort.h>
 
-#define PAGE_INDEX_BUILD "afe8c150"
-#define PAGE_INDEX_BYTES 109144
+#define PAGE_INDEX_BUILD "b16fdfcd"
+#define PAGE_INDEX_BYTES 109200
 #define PAGE_INDEX_DYNAMIC 1
 
 static const char PAGE_INDEX[] PROGMEM = R"HTMLTPL(<!doctype html>
@@ -854,8 +854,9 @@ static const char PAGE_INDEX[] PROGMEM = R"HTMLTPL(<!doctype html>
       measured: the TX pin stays recessive through 144,000 samples, so
       <em>nothing reaches the transceiver</em>. It tests the controller,
       the filter and this panel, and no hardware past the MCU</span>
-    <span>STB is on PA13, which is also SWDIO; its polarity is not confirmed
-      on this carrier</span>
+    <span>STB is on PA13, which is also SWDIO. <b>High is standby</b>
+      &mdash; measured: frames stop reaching the bus &mdash; and low is
+      normal</span>
   </p>
 </div>
 

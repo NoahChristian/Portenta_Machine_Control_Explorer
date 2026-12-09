@@ -3673,8 +3673,53 @@ driver, not a property of this bus, and not this repository's to settle.
 
 ### What is left for CAN
 
-STB high as standby: still never driven with traffic on the bus. That is the
-only CAN row remaining in the TBD list below.
+STB high as standby: still never driven with traffic on the bus. Settled the
+same day, in the next entry.
+
+## STB high is standby (2026-12-08, 0.12.0+147)
+
+The transceiver is unidentified, so which level of PA13 means standby could
+only be settled on the bus. Same setup as the entry above: the other host
+listening on its CAN interface, and this node's heartbeat started by an SDO
+write of `0x1017 = 1000`. STB was then driven through the panel's own write
+path, `POST /io` with `do=canstb`, so the test exercised the control a person
+would use.
+
+The other host's log, by its own clock:
+
+```
+ 0.045 ... 6.027   705#7F once a second, 7 frames
+                   (STB driven HIGH between these two)
+14.028 ... 20.028  705#7F once a second, 7 frames
+                   (STB driven LOW just before 14.028)
+```
+
+**Nothing arrived while STB was high**, an 8-second gap where seven
+heartbeats belong, and they resumed on the first period after STB went low.
+This board's counters, sampled over HTTP alongside:
+
+```
+STB low,  before    stb 0  state 0  txErr 0  txOk 26  txNoAck 0  rx 173
+STB high, +0.3 s    stb 1  state 0  txErr 0  txOk 27  txNoAck 1  rx 173
+STB high, +5.8 s    stb 1  state 0  txErr 0  txOk 27  txNoAck 7  rx 173
+STB low,  +0.3 s    stb 0  state 0  txErr 0  txOk 28  txNoAck 7  rx 173
+STB low,  +4.3 s    stb 0  state 0  txErr 0  txOk 35  txNoAck 7  rx 174
+```
+
+- **Seven heartbeats queued while STB was high, and every one was counted
+  unacknowledged.** `txOk` stood still, and those seven are the frames
+  missing from the other host's log.
+- **The controller stayed ERROR_ACTIVE with `txErr` 0 throughout**, and
+  heartbeats resumed with no `can recover`. Returning from standby needs
+  nothing but driving the pin low.
+- `rx` rose by one in the last sample: the SDO write that turned the
+  heartbeat back off. The other host sent nothing while STB was high, so
+  **whether the receiver hears the bus in standby was not tested.**
+
+So **HIGH is standby and LOW is normal**, which is the common convention and
+what init has always driven. The firmware's text stops calling the polarity
+unconfirmed as of this commit: the `/io` reply, the `can` console status
+line, and the panel legend.
 
 ## TBD - measurements this board is wired for and has not taken
 
@@ -3691,7 +3736,6 @@ section may be cited as evidence.
 
 | TBD | what to connect | what settles it |
 |---|---|---|
-| **That STB high is standby.** Low was shown to be the operating level on 2026-12-08; high has never been driven with traffic on the bus. | the same second node | `can stb high` with `can rep` running: frames stop arriving at the other end, and resume at `can stb low` |
 | **Why LBCK with MON clear gives INTERNAL loopback**, where the M_CAN specification describes external. Measured 144,000 samples with the TX pin never low; the register semantics are unexplained. | nothing - read CCCR back at runtime | the actual MON bit after `can loopback` |
 
 ### Encoders

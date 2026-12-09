@@ -14,19 +14,19 @@
  * TX PB_8 RX PH_13"; this package offers only fdcan1_RX on PB8 and only
  * fdcan1_TX on PH13, and no second FDCAN function on either pin. The
  * silicon's own pinctrl table is the authority over another program's header,
- * so this build wires PB8 as RX and PH13 as TX. Still [MBED]-grade and
- * unconfirmed at the connector until a frame has crossed a wire.
+ * so this build wires PB8 as RX and PH13 as TX. Confirmed at the connector on
+ * 2026-12-08: frames crossed a wire to and from a second node.
  *
  * STB IS ON PA13, WHICH IS ALSO SWDIO. Driving it as a GPIO ends any chance
  * of attaching a debugger over SWD until the next reset - see pmc_can_stb().
  * The Machine Control carrier brings no debug header out, so on this assembly
  * nothing is lost, but on a bare Portenta H7 it would be.
  *
- * ITS POLARITY IS A GUESS AND IS LABELED AS ONE. Nothing on this bench
- * identifies the transceiver, and "STB" is active high on most parts and
- * active low on some. The control reports the LEVEL it drives rather than a
- * claim about what that level means, so the bench can settle it by watching
- * whether frames move.
+ * HIGH IS STANDBY, MEASURED 2026-12-08. With a second node listening, the
+ * heartbeat stopped reaching it the moment STB went high and resumed when it
+ * went low, the controller staying ERROR_ACTIVE throughout. The transceiver
+ * is still unidentified; the polarity comes from the bus, not a datasheet.
+ * Whether the receiver hears anything in standby was not tested.
  *
  * CLASSIC CAN, NOT CAN FD. The controller is FD-capable; the bus, the
  * termination and most dongles are not, and FD would need a data-phase
@@ -213,8 +213,8 @@ bool pmc_can_set_loopback(bool on, char *detail, size_t cap);
 /* Change the arbitration bitrate. Stops and restarts the controller. */
 bool pmc_can_set_bitrate(uint32_t bps, char *detail, size_t cap);
 
-/* Drive the transceiver's standby pin. See the header note: the level is
-   reported, its meaning is not asserted. */
+/* Drive the transceiver's standby pin: high is standby, low is normal. See
+   the header note for how that was measured. */
 bool pmc_can_stb(bool high, char *detail, size_t cap);
 
 /* Clear BUS_OFF by restarting the controller. */

@@ -73,8 +73,9 @@ the other end read back every object in the dictionary with the documented
 values, started and stopped the heartbeat by writing `0x1017` (`705#7F` every
 1000 ms), and scanned all 127 node ids to find node 5 alone. Both ends' counters agree
 frame for frame, with no errors. That confirms both directions through the
-transceiver, the TX/RX pin mapping, and STB low as the operating level. That
-STB high is standby has not been observed.
+transceiver and the TX/RX pin mapping. Driving STB high stopped the
+heartbeat reaching the other node and driving it low brought it back, so
+high is standby and low is normal.
 
 **So have the encoders, as of 2026-11-24.** An encoder was turned by
 hand on ENC1 — ground, A and B — and the count follows the movement in both
