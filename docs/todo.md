@@ -7,8 +7,8 @@ somebody can pick up.
 **Measurements the board is wired for and has not taken are NOT here.** They
 live in
 [MEASURED.md's TBD section](MEASURED.md#tbd---measurements-this-board-is-wired-for-and-has-not-taken),
-each naming the thing to connect and the number that settles it: a CAN frame
-off a real wire, any encoder count at all, a temperature from a real probe, a
+each naming the thing to connect and the number that settles it: a CAN
+heartbeat on a real wire, an ENC0 count, a temperature from a real probe, a
 reply from a second RS485 station, and the DO and PDIO channel maps at the
 connector. One list, in the file whose job is evidence — copying them here
 would make two lists that disagree within a month.
@@ -49,16 +49,19 @@ timed a turnaround against a real slave, or hit an exception code.
 ### CANopen, now that there is a node to point at it
 
 A minimal node exists and passes a ten-check self-test against itself through
-internal loopback — see [CANOPEN.md](CANOPEN.md). Everything it does has been
-verified by the only implementation that has ever read it, which is the same
-implementation. That is the gap.
+internal loopback — see [CANOPEN.md](CANOPEN.md). **On 2026-12-08 the wire was
+proven**: a second node sent frames the board received intact, and a PC's SDO
+read and NMT commands were answered and followed, the reply acknowledged.
 
-*Waiting on:* a USB-CAN adapter. One listener is enough to acknowledge, which
-is all that stands between `txOk` never moving and a heartbeat that completes.
+What is left needs no new code: the heartbeat on the wire, a python-canopen
+scan, and a record of what the PC decoded from the SDO reply. All three are in
+MEASURED.md's TBD list.
 
-After that, and not before: **CANopenNode** for PDOs and a real object
-dictionary. Adopting a stack before the wire is proven means debugging both at
-once, with neither acting as a control for the other.
+*Waiting on:* nothing but bench time with the same adapter.
+
+**CANopenNode** for PDOs and a real object dictionary is now unblocked on the
+wire's side. The reason to wait was that debugging a stack and an unproven bus
+at once leaves neither as a control for the other; the bus is now the control.
 
 ### USB on J15 — host or sink, and what for
 
@@ -278,8 +281,9 @@ honest** below.)
 
 ## The panel, now that it renders
 
-- **One channel on the board drawing is `measured`, and it is DO1.** Every
-  other row in `tools/terminals.csv` says `pinout` or `photo`, so every other
+- **Three terminals on the board drawing are `measured`: DO1, and CANH/CANL
+  since 2026-12-08.** Every other row in `tools/terminals.csv` says `pinout`
+  or `photo`, so every other
   terminal renders with a dashed screw block. Confirming a mapping at the
   connector with a meter and flipping that column is the single
   highest-value piece of bench work here, and it is what the dashes exist to
@@ -374,11 +378,10 @@ Small, specific, and none of it blocked on hardware.
   it, and the next fix will land in whichever copy the person is looking at.
   Unifying them means re-testing the OTA path, which is why it was not
   smuggled into the change that dot-sourced that file for `Get-PmcHost`.
-- **CANopenNode, but not yet.** See the CANopen item at the top: a stack is
-  the right thing to adopt once PDOs or a real object dictionary are wanted,
-  and the wrong thing to adopt before a second node has ever acknowledged a
-  frame, because then neither the stack nor the bus is a control for the
-  other.
+- **CANopenNode, when PDOs are wanted.** See the CANopen item at the top: a
+  second node acknowledged a frame on 2026-12-08, so the bus is no longer the
+  reason to wait. Whether PDOs or a real object dictionary are wanted is the
+  remaining question.
 
 ---
 

@@ -48,7 +48,7 @@ Working on hardware:
 | Serial | RS485 proven end to end into its own jumpered pair, Modbus RTU frames built with the CRC computed; RS232 and all eight control lines driven from the panel |
 | Temperature | Three channels across two converters sharing one bus and one mux, read as a rotation rather than a snapshot, with the converter's own fault word rendered |
 | Encoders | Both channels armed and decoded in software, 4x, counting edges, rate, Z index pulses and illegal transitions. ENC1 confirmed against a real encoder turned by hand; ENC0 not yet |
-| CAN | FDCAN1 at 500 kbit/s, a 32-frame receive window with a cursor, a repeating transmitter, and a minimal CANopen node with its own self-test — all of it proven in internal loopback, which touches nothing past the MCU |
+| CAN | FDCAN1 at 500 kbit/s, a 32-frame receive window with a cursor, a repeating transmitter, and a minimal CANopen node with its own self-test. Proven on a real wire against a second node: frames received intact, an SDO reply sent and acknowledged, NMT followed. The heartbeat has not been tried on the wire |
 | Panel | Rendered on the board from `web/index.html`, with a drawing of the carrier whose terminals carry live state |
 
 **Each write says only what it can prove.** A digital output reports
@@ -61,13 +61,20 @@ and says the volts-per-count is derived rather than measured.
 
 **What is left is mostly hardware, not code.** Every family above is built and
 served, and most of them have still never had anything on the other end of the
-terminal. No probe has been connected to a temperature channel, and CAN has
-never received a frame off a wire — one node cannot acknowledge its own frame,
-and the loopback that works is internal. Exactly one channel has been confirmed
-at the connector with a meter, which is why the rest of the board drawing
-renders dashed: the expander channel maps are transcribed, not proven here.
+terminal. No probe has been connected to a temperature channel. Exactly one
+channel has been confirmed at the connector with a meter, which is why the
+rest of the board drawing renders dashed: the expander channel maps are
+transcribed, not proven here.
 
-**The encoders are the exception, as of 2026-11-24.** An encoder was turned by
+**CAN has had something on the other end, as of 2026-12-08.** With a second node on the
+pair at 500 kbit/s, the board received twenty sequence-numbered frames with
+none missing, answered an SDO read of `0x1018:02` with the reply
+acknowledged, and followed NMT start and pre-operational. That confirms both
+directions through the transceiver, the TX/RX pin mapping, and STB low as the
+operating level. The heartbeat has never been switched on with another node
+present, and no CANopen scanner has been run against it.
+
+**So have the encoders, as of 2026-11-24.** An encoder was turned by
 hand on ENC1 — ground, A and B — and the count follows the movement in both
 directions and returns to the same value after a there-and-back turn. ENC0 has
 still never counted, the Z index line has never been connected on either

@@ -3495,6 +3495,87 @@ checks links and paths; nothing checks whether a caption still describes the
 firmware under it, and the entry in docs/todo.md on keeping the documents
 honest says plainly that nothing can.
 
+## CAN off a real wire, with a second node (2026-12-08, 0.12.0+147)
+
+The first time anything other than this board has been on the CAN pair. A
+second node at 500 kbit/s was connected to CANH/CANL and driven from a PC.
+
+**The record below is the board's side only**, read back afterward from
+`/can.json?from=0` and `/state.json`. What the PC printed was not captured
+here, so nothing in this entry says what the other end decoded.
+
+The controller was in normal mode - not loopback - with STB driven low:
+
+```
+can      present started loopback=false stb=0 bitrate=500000 state=0 (ERROR_ACTIVE)
+         txErr 0  rxErr 0  txOk 1  txNoAck 0  txFail 0  txQueued 1  txReject 0
+         rx 23  next 23  lost false
+canopen  on node 5 state 127 hbMs 0 hb 0 nmt 2 sdo 1 sdoOk 1 sdoAbort 0 drop 0
+```
+
+`rx 23` with the window's cursor also at 23 means the ring holds every frame
+received since boot, so the list below is complete rather than a tail:
+
+```
+t (ms)        id     dlc  data
+1130478311    0x123  4    00 a5 5a ff
+1130478375    0x123  4    01 a5 5a fe
+   ... 16 more, the first byte counting up by one each time ...
+1130479511    0x123  4    12 a5 5a ed
+1130479575    0x123  4    13 a5 5a ec
+1130516608    0x605  8    40 18 10 02 00 00 00 00
+1130517664    0x000  2    01 05
+1130520330    0x000  2    80 05
+```
+
+Read in order:
+
+- **Twenty frames of a counting pattern on 0x123**, the first byte running
+  `00` to `13` with the last byte its complement, 60 to 72 ms apart. No
+  sequence number is missing, `lost` is false and `rxErr` is 0, so every frame
+  sent was received intact. None of them was sent by this board: `txOk` is 1
+  in total, and that one is accounted for below.
+- **`605#4018100200000000`**: an SDO upload request for `0x1018:02`, the
+  product code, addressed to node 5 - the exact request written in
+  [CANOPEN.md](CANOPEN.md). The node counted it (`sdo 1`) and answered
+  without an abort (`sdoOk 1`, `sdoAbort 0`).
+- **That answer is the single `txOk`**, and `txNoAck 0` says the other node
+  acknowledged it. Its content is fixed by the object dictionary,
+  `585#4318100245434D50`; whether the PC decoded it as `PMCE` is on the
+  unrecorded side.
+- **`000#0105` then `000#8005`**: NMT start node 5, then back to
+  pre-operational. `nmt 2` counted both, and `state 127` is pre-operational,
+  so the node followed the second command.
+- **`hbMs 0`, `hb 0`**: the heartbeat was never turned on, so no heartbeat
+  was sent in this session.
+
+### What that settles
+
+- **The receive path, end to end.** Frames generated off the board arrived
+  through the connector, the transceiver, PB8 and the controller with
+  identifiers, lengths and payloads intact.
+- **The transmit path, end to end.** The SDO reply left on PH13, went through
+  the transceiver onto the pair, and another node acknowledged it. Before
+  this, `txOk` had never moved in normal mode.
+- **TX and RX are not swapped at the connector.** Both directions worked, so
+  the mapping taken from the silicon's pin table, against the mbed library's
+  header, is now confirmed at the hardware rather than `[MBED]`-grade.
+- **STB low is the operating level.** The transceiver received and
+  transmitted with PA13 low. That high is standby follows from it but was not
+  itself watched: nobody ran `can stb high` with traffic on the bus.
+- **The CANopen node parsed requests from an implementation other than its
+  own**: one expedited SDO upload and two NMT commands, each handled as
+  specified.
+
+### What it does not settle
+
+- **The heartbeat.** Never enabled, so never transmitted. `canopen hb 1000`
+  with the same node on the wire is the test.
+- **A scanner finding the node.** A scanner probes many node ids; one SDO
+  request to node 5 is a direct read, not a scan.
+- **What the PC saw in the reply.** Acknowledgment is link-layer only: the
+  other node accepts any well-formed frame, whatever its payload.
+
 ## TBD - measurements this board is wired for and has not taken
 
 Everything below is **built, served and waiting on hardware**. None of it
@@ -3510,12 +3591,9 @@ section may be cited as evidence.
 
 | TBD | what to connect | what settles it |
 |---|---|---|
-| **A frame received off a real wire.** One node cannot test its own receiver; loopback is internal and measured to leave the TX pin recessive, so the RX path has never carried anything. | a second CAN node at 500 kbit/s on CANH/CANL, 120 ohm terminated | `tools/canmon.ps1` prints a frame this board did not send, and `rx` rises with `txOk` unchanged |
-| **That a standard tool sees the CANopen node.** The node answers itself through loopback, ten checks, every time; no other implementation has ever parsed a byte of it. | any USB-CAN adapter, 500 kbit/s, terminated | `candump can0` shows `705#7F` every second, `cansend can0 000#0105` moves it to `05`, and `canopen`'s scanner finds node 5 and reads 0x1018 |
-| **Whether the heartbeat is even transmitted.** Every heartbeat so far has been refused by a full mailbox or has sat unacknowledged; `txOk` has never moved in normal mode. | the same adapter - one listener is enough to acknowledge | `txOk` climbs once per heartbeat and `refused before queueing` stops rising |
-| **The transceiver works at all.** Nothing past the MCU pin has been exercised. | nothing - one node is enough | normal mode, `can send`; the unacknowledged frame retransmits forever, so a meter or scope on CANH/CANL shows continuous activity. Silence there means the transceiver or STB is wrong |
-| **STB polarity.** PA13 is driven LOW at init on the common convention; the part is not identified and the carrier schematic is not to hand. | a meter on CANH/CANL, as above | `can stb high` / `can stb low` with traffic running: the level at which the bus goes quiet is standby |
-| **TX and RX are not swapped at the connector.** The pin mapping was corrected against the silicon's own table, against the mbed library, and is still `[MBED]`-grade. | a second node | it communicates, or it does not |
+| **That a scanner finds the CANopen node.** A direct SDO read of 0x1018:02 and two NMT commands from a PC were handled on 2026-12-08 (see the dated capture above); no scan has been run, and what the PC decoded from the reply was not recorded. | the USB-CAN adapter used on 2026-12-08 | python-canopen's `net.scanner.search()` lists node 5, and `node.sdo.upload(0x1018, 2)` prints `45434d50` |
+| **Whether the heartbeat is transmitted.** It has never been turned on with a second node on the wire. `txOk` has moved exactly once in normal mode, for an SDO reply. | the same adapter - one listener is enough to acknowledge | `canopen hb 1000`: `txOk` climbs once per heartbeat, `txNoAck` stays 0, and `candump` shows `705#7F` every second |
+| **That STB high is standby.** Low was shown to be the operating level on 2026-12-08; high has never been driven with traffic on the bus. | the same second node | `can stb high` with `can rep` running: frames stop arriving at the other end, and resume at `can stb low` |
 | **Why LBCK with MON clear gives INTERNAL loopback**, where the M_CAN specification describes external. Measured 144,000 samples with the TX pin never low; the register semantics are unexplained. | nothing - read CCCR back at runtime | the actual MON bit after `can loopback` |
 
 ### Encoders
