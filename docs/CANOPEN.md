@@ -6,13 +6,11 @@ question anybody with a CAN tool actually asks — *is there a node on this
 bus?* — and it is deliberately not a stack.
 
 Status: **the node answers itself through internal loopback, ten checks, every
-time, and on 2026-12-08 it answered a PC over a real wire.** An SDO read of
-`0x1018:02` was answered and the reply acknowledged, and NMT start and
-pre-operational were followed. The heartbeat has not been tried on the wire,
-no scanner has been run, and what the PC decoded from the reply was not
-recorded. The captures are in [MEASURED.md](MEASURED.md); what is still
-unproven is in that file's TBD list, and nothing there may be cited as
-evidence.
+time, and on 2026-12-08 it answered a master over a real wire.** Every object
+below was read back over SDO with the documented value, the heartbeat was
+started and stopped by writing `0x1017`, NMT start and pre-operational were
+followed, and a scan of all 127 node ids found node 5 and nothing else. The
+captures are in [MEASURED.md](MEASURED.md).
 
 ## What is implemented
 
@@ -95,11 +93,11 @@ pwsh tools/canopen_test.ps1     # the self-test, and it throws unless all pass
 
 ## From a PC, with a USB-CAN adapter
 
-**Part of this has been run, on 2026-12-08**: the SDO read of `0x1018:02` and
-the two NMT `cansend` lines, as recorded from the board's side in
-[MEASURED.md](MEASURED.md). The heartbeat lines and the python-canopen scan
-have not. 500 kbit/s, 120 ohm at both ends of the pair, CANH and CANL on the
-HMI block.
+**The frames of the SocketCAN exchange below were sent on 2026-12-08**, from
+raw sockets rather than `cansend`, and every expected reply matched; see
+[MEASURED.md](MEASURED.md). That session did not use python-canopen, so the python-canopen lines further down
+are still written from the specification. 500 kbit/s, 120 ohm at both ends
+of the pair, CANH and CANL on the HMI block.
 
 The heartbeat is **off at boot** (`hbMs 0`), so `candump` shows nothing from
 this node until `canopen hb 1000` is run on the board's console.

@@ -7,8 +7,8 @@ somebody can pick up.
 **Measurements the board is wired for and has not taken are NOT here.** They
 live in
 [MEASURED.md's TBD section](MEASURED.md#tbd---measurements-this-board-is-wired-for-and-has-not-taken),
-each naming the thing to connect and the number that settles it: a CAN
-heartbeat on a real wire, an ENC0 count, a temperature from a real probe, a
+each naming the thing to connect and the number that settles it: CAN
+standby polarity, an ENC0 count, a temperature from a real probe, a
 reply from a second RS485 station, and the DO and PDIO channel maps at the
 connector. One list, in the file whose job is evidence — copying them here
 would make two lists that disagree within a month.
@@ -53,11 +53,12 @@ internal loopback — see [CANOPEN.md](CANOPEN.md). **On 2026-12-08 the wire was
 proven**: a second node sent frames the board received intact, and a PC's SDO
 read and NMT commands were answered and followed, the reply acknowledged.
 
-What is left needs no new code: the heartbeat on the wire, a python-canopen
-scan, and a record of what the PC decoded from the SDO reply. All three are in
-MEASURED.md's TBD list.
+The same day a master on the other end read back the whole object
+dictionary, started and stopped the heartbeat over SDO, and scanned all 127
+ids to find node 5 alone. **The node is done as a bring-up tool.**
 
-*Waiting on:* nothing but bench time with the same adapter.
+*Waiting on:* nothing. STB polarity is the one CAN measurement left, and it
+is in MEASURED.md's TBD list.
 
 **CANopenNode** for PDOs and a real object dictionary is now unblocked on the
 wire's side. The reason to wait was that debugging a stack and an unproven bus

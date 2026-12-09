@@ -3576,6 +3576,106 @@ Read in order:
 - **What the PC saw in the reply.** Acknowledgment is link-layer only: the
   other node accepts any well-formed frame, whatever its payload.
 
+All three were settled the same day, in the next entry.
+
+## The CANopen node, read from the other end (2026-12-08, 0.12.0+147)
+
+The previous entry recorded only this board's side. This one is recorded at
+the other end: a Linux board with SocketCAN, its transceiver on the same pair,
+acting as a CANopen master. It used raw `AF_CAN` sockets from Python's
+standard library, because that host has no `can-utils` and no package
+manager. The interface was brought up for the session and taken down again
+afterward:
+
+```
+ip link set can1 type can bitrate 500000 && ip link set can1 up
+    bitrate 500000 sample-point 0.875   clock 100000000
+```
+
+### Every object in the dictionary, read back
+
+```
+TX  605#4018100000000000     RX  585#4F18100004000000    0x1018:00 = 4
+TX  605#4018100100000000     RX  585#4318100100000000    0x1018:01 = 0x00000000  vendor
+TX  605#4018100200000000     RX  585#4318100245434D50    0x1018:02 = 0x504D4345  product
+TX  605#4018100300000000     RX  585#4318100300000C00    0x1018:03 = 0x000C0000  revision
+TX  605#4018100400000000     RX  585#43181004072C6407    0x1018:04 = 0x07642C07  serial
+TX  605#4000100000000000     RX  585#4300100000000000    0x1000:00 = 0           device type
+TX  605#4001100000000000     RX  585#4F01100000000000    0x1001:00 = 0           error register
+TX  605#4017100000000000     RX  585#4B17100000000000    0x1017:00 = 0           heartbeat ms
+```
+
+Every value is the one [CANOPEN.md](CANOPEN.md) documents, and each reply
+carries the right size in its command byte: `4F` for the U8 objects, `4B` for
+the U16, `43` for the U32. The product code is the documented
+`585#4318100245434D50`, `PMCE` read as a big-endian word. The revision
+`0x000C0000` is 0.12.0 in `maj<<24 | min<<16 | rev`, and the serial
+`0x07642C07` is `124005383`, the same number `/state.json` reports.
+
+### The heartbeat, started and stopped over SDO
+
+The heartbeat was turned on by writing object `0x1017`, the way a master
+does it, rather than from this board's console:
+
+```
+TX  605#2B171000E8030000     RX  585#6017100000000000    write 0x1017 = 1000
+RX  705#7F    at 0.073 s
+RX  705#7F    at 1.054 s      then 2.054, 3.054, 4.054, 5.054
+TX  605#2B17100000000000     RX  585#6017100000000000    write 0x1017 = 0
+    no frame from node 5 in the 2.5 s that followed
+```
+
+Six heartbeats in 5.5 s. The first came 8 ms after the write was confirmed,
+and the gaps after it were 981, 1000, 1000, 1000 and 1000 ms as the
+receiving host timed them. Why the first gap is short has not been traced in
+`canopen.c`. `7F` is
+pre-operational, the state the NMT commands earlier in the day left it in.
+Writing 0 stopped it, so the node was left silent, as it boots.
+
+### A scan of every node id
+
+An SDO read of `0x1000:00` was sent to each of the 127 node ids, paced at
+20 ms. Exactly one reply came back, `585#4300100000000000`: **node 5 and
+nothing else**.
+
+The first attempt sent them back to back and failed on the host with
+`ENOBUFS` partway through. That host's CAN driver holds its transmit queue
+until each frame completes, and the queue is 10 deep, so the pacing limit
+belongs to the sending host, not to this node. From the host's transmit
+count, 12 requests went out before the failure, for ids 1 to 12. Node 5's was
+answered and the rest were not; all of them are in the counts below.
+
+### Both ends agree, frame for frame
+
+```
+this board  can      state 0 (ERROR_ACTIVE)  txErr 0  rxErr 0  txOk 19
+                     txNoAck 0  txFail 0  txReject 0  rx 172
+            canopen  state 127  hbMs 0  hb 6  nmt 2  sdo 13  sdoOk 13
+                     sdoAbort 0  drop 0
+other host  can1     TX 149 packets, 0 errors   RX 18 packets, 0 errors
+```
+
+- **149 sent by the other host** = 8 identity reads + 2 heartbeat writes +
+  12 from the failed scan + 127 from the full one.
+- **172 received here = 23 from the earlier session + those 149.** Nothing
+  was lost in either session, and every request addressed to another node id
+  was received and ignored.
+- **13 SDO requests answered** = the earlier session's 1 + 8 identity reads +
+  2 heartbeat writes + 1 from each scan. Exactly the requests addressed to
+  node 5.
+- **19 transmitted, all acknowledged** = 13 SDO replies + 6 heartbeats. The
+  other host received 18 of them; the nineteenth is the earlier session's
+  reply, sent before this host's interface was up.
+
+The other host's driver reported `can state STOPPED` throughout, with zero
+error counters and frames moving both ways. That is a reporting quirk in its
+driver, not a property of this bus, and not this repository's to settle.
+
+### What is left for CAN
+
+STB high as standby: still never driven with traffic on the bus. That is the
+only CAN row remaining in the TBD list below.
+
 ## TBD - measurements this board is wired for and has not taken
 
 Everything below is **built, served and waiting on hardware**. None of it
@@ -3591,8 +3691,6 @@ section may be cited as evidence.
 
 | TBD | what to connect | what settles it |
 |---|---|---|
-| **That a scanner finds the CANopen node.** A direct SDO read of 0x1018:02 and two NMT commands from a PC were handled on 2026-12-08 (see the dated capture above); no scan has been run, and what the PC decoded from the reply was not recorded. | the USB-CAN adapter used on 2026-12-08 | python-canopen's `net.scanner.search()` lists node 5, and `node.sdo.upload(0x1018, 2)` prints `45434d50` |
-| **Whether the heartbeat is transmitted.** It has never been turned on with a second node on the wire. `txOk` has moved exactly once in normal mode, for an SDO reply. | the same adapter - one listener is enough to acknowledge | `canopen hb 1000`: `txOk` climbs once per heartbeat, `txNoAck` stays 0, and `candump` shows `705#7F` every second |
 | **That STB high is standby.** Low was shown to be the operating level on 2026-12-08; high has never been driven with traffic on the bus. | the same second node | `can stb high` with `can rep` running: frames stop arriving at the other end, and resume at `can stb low` |
 | **Why LBCK with MON clear gives INTERNAL loopback**, where the M_CAN specification describes external. Measured 144,000 samples with the TX pin never low; the register semantics are unexplained. | nothing - read CCCR back at runtime | the actual MON bit after `can loopback` |
 

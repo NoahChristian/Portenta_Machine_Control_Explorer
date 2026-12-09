@@ -48,7 +48,7 @@ Working on hardware:
 | Serial | RS485 proven end to end into its own jumpered pair, Modbus RTU frames built with the CRC computed; RS232 and all eight control lines driven from the panel |
 | Temperature | Three channels across two converters sharing one bus and one mux, read as a rotation rather than a snapshot, with the converter's own fault word rendered |
 | Encoders | Both channels armed and decoded in software, 4x, counting edges, rate, Z index pulses and illegal transitions. ENC1 confirmed against a real encoder turned by hand; ENC0 not yet |
-| CAN | FDCAN1 at 500 kbit/s, a 32-frame receive window with a cursor, a repeating transmitter, and a minimal CANopen node with its own self-test. Proven on a real wire against a second node: frames received intact, an SDO reply sent and acknowledged, NMT followed. The heartbeat has not been tried on the wire |
+| CAN | FDCAN1 at 500 kbit/s, a 32-frame receive window with a cursor, a repeating transmitter, and a minimal CANopen node with its own self-test. Proven on a real wire against a second node: frames received intact, the whole object dictionary read back over SDO, the heartbeat started and stopped by writing `0x1017`, NMT followed, and a scan of all 127 ids finding node 5 alone |
 | Panel | Rendered on the board from `web/index.html`, with a drawing of the carrier whose terminals carry live state |
 
 **Each write says only what it can prove.** A digital output reports
@@ -68,11 +68,13 @@ transcribed, not proven here.
 
 **CAN has had something on the other end, as of 2026-12-08.** With a second node on the
 pair at 500 kbit/s, the board received twenty sequence-numbered frames with
-none missing, answered an SDO read of `0x1018:02` with the reply
-acknowledged, and followed NMT start and pre-operational. That confirms both
-directions through the transceiver, the TX/RX pin mapping, and STB low as the
-operating level. The heartbeat has never been switched on with another node
-present, and no CANopen scanner has been run against it.
+none missing and followed NMT start and pre-operational. A CANopen master on
+the other end read back every object in the dictionary with the documented
+values, started and stopped the heartbeat by writing `0x1017` (`705#7F` every
+1000 ms), and scanned all 127 node ids to find node 5 alone. Both ends' counters agree
+frame for frame, with no errors. That confirms both directions through the
+transceiver, the TX/RX pin mapping, and STB low as the operating level. That
+STB high is standby has not been observed.
 
 **So have the encoders, as of 2026-11-24.** An encoder was turned by
 hand on ENC1 — ground, A and B — and the count follows the movement in both
