@@ -108,6 +108,15 @@ board is still told apart from the other Zephyr boards on the bench. Over the
 network they aim at `$env:PMC_HOST` when it is set and at the compiled default
 from `app/prj.conf` otherwise; `-Target` still overrides both.
 
+**A PC remembers the old name for up to ten minutes.** The board advertises
+its address with a 600-second lifetime, and a PC that resolved the old name
+keeps using that answer until it expires, even though the board no longer
+answers to it. Measured on Windows, where `Clear-DnsClientCache` did not
+shorten it (`docs/MEASURED.md`, 0.13.0+148). With two boards, that means a
+name just moved from one board to the other can still reach the first. Rename
+first, then wait ten minutes before relying on either name from a PC that
+used them.
+
 ## Example files carry placeholders only
 
 Every `*.example` here is made by blanking values, never by copying a working

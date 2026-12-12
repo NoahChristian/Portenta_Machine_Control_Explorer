@@ -3721,6 +3721,94 @@ what init has always driven. The firmware's text stops calling the polarity
 unconfirmed as of this commit: the `/io` reply, the `can` console status
 line, and the panel legend.
 
+## 0.13.0 on the board (2026-12-12, 0.13.0+148)
+
+The release was built and unit-tested before anything in it had run on
+hardware. These are the checks it shipped owing, run in one session on two
+flashes of the same version: a Linux build first, then the Windows build.
+
+**A Linux-built image runs, WiFi included.** Built in WSL Ubuntu 22.04 from
+the `v0.13.0` tag, signed with the project key, uploaded with
+`otahttp.ps1 -Arm -Reset` from 0.12.0+147. It is 40 bytes shorter than the
+Windows build of the same commit, which is the radio settings file's line
+endings (`docs/WEST.md`). It swapped, passed every health check and confirmed
+itself. Ethernet had no carrier throughout, so WiFi was the only path it
+could have answered on, and the health gate's network condition is what
+confirmed it.
+
+**`POST /reset` refuses without the header.** Uptime sampled before and three
+seconds after each:
+
+```
+no X-PMC-Token header               refused: X-PMC-Token header absent or did not match
+wrong token in the header           refused: X-PMC-Token header absent or did not match
+right token, in the FORM BODY       refused: X-PMC-Token header absent or did not match
+uptime 143 -> 147 s: did not reboot
+```
+
+The third is the case the change exists for: a body is what a cross-origin
+form can carry, and a header is what it cannot. **The right token in the
+header reboots it**, measured as the reset step of the second upload below,
+`otahttp.ps1 -Arm -Reset` end to end against 0.13.0.
+
+**The token character rule**, over the USB shell:
+
+```
+token set "abcdefghijklmno+"
+token may hold only A-Z, a-z, 0-9, '-' and '_' - the panel sends it in a form field that is not percent-decoded
+token status
+provisioned, 32 characters
+```
+
+**`canopen selftest`: 10 passed**, after the SDO server moved into
+`co_sdo.c`. The identity revision now reads `0x000d0000`, 0.13.0.
+
+**The provisioned hostname survives a reboot and an update.** Set with
+`hostname_provision.ps1 -Name pmc-check`, then the Windows build uploaded
+with `$env:PMC_HOST = 'pmc-check'`, so the upload, the arm and the reset all
+went to the new name:
+
+```
+11:19:44 rebooting (not answering)
+11:20:43 host pmc-check  fw 0.13.0+148  uptime 38 s  confirmed False
+11:21:09 host pmc-check  fw 0.13.0+148  uptime 64 s  confirmed True
+```
+
+`-Clear` then put `portentaexplorer` back, confirmed by the board's own
+`mdnsname` readback.
+
+**The PC remembers the old name for the record's lifetime.** After the
+rename, `portentaexplorer.local` still reached the board, more than two
+minutes after it had rebooted as `pmc-check`; after the clear,
+`pmc-check.local` did. The board cannot be the one answering:
+Zephyr's responder compares each query against `net_hostname_get()` alone
+(`subsys/net/lib/dns/mdns_responder.c`, the match at line 973 in this
+workspace). The board advertises `CONFIG_MDNS_RESPONDER_TTL=600`, and the
+cleared name stopped resolving on this Windows PC between 11:31:03 and
+11:31:33, polled every 30 s, about ten minutes after the board last answered
+to it. `Clear-DnsClientCache` did not shorten it, and
+`Get-DnsClientCache` did not list either name.
+
+So for up to ten minutes after a rename, a PC that recently used the old name
+can still reach this board by it. With one board that is harmless. With two,
+a PC can reach the wrong board by a name that has just been moved to the
+other one. `docs/PROVISIONING.md` says so.
+
+**Two things seen that are not 0.13.0's:**
+
+- `MAX31865: Fault Register: 0x04, Over/under voltage fault` about three times
+  a second on the console, with no RTD connected. The same open-input
+  condition recorded under 0.8.0 in the provisioning entry above, and
+  `temp.c` has no functional change since 0.12.0: `SPI_OP_MODE_MASTER` became
+  `SPI_OP_MODE_CONTROLLER`, the name it is an alias for.
+- PDIO5 had been commanded low before the first upload and came back as never
+  commanded. Its pin read 0 both times and every DO came back as it was.
+  `persist.c` restores only channels commanded high, by design, and is
+  unchanged since 0.12.0.
+
+Slot1 now holds the Linux build of 0.13.0+148, so the rollback image is the
+same release rather than 0.12.0+147.
+
 ## TBD - measurements this board is wired for and has not taken
 
 Everything below is **built, served and waiting on hardware**. None of it
