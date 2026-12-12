@@ -28,7 +28,8 @@
     Serial port of the Zephyr shell. Auto-detected if omitted.
 
 .PARAMETER Token
-    The token to store. Read from app/app_secrets.h when omitted.
+    The token to store. Read from app/app_secrets.h when omitted. 16 to 64 of
+    A-Z, a-z, 0-9, '-' and '_'; anything else is refused before it is sent.
 
 .PARAMETER Generate
     Generate a fresh 32-character token, store it, and write it back into
@@ -82,6 +83,14 @@ if ([string]::IsNullOrWhiteSpace($Token)) {
 }
 if ($Token.Length -lt $MIN -or $Token.Length -gt $MAX) {
     throw "token is $($Token.Length) characters; the board accepts $MIN..$MAX (app/src/auth.h)"
+}
+# Mirrors pmc_auth_token_chars_ok() in app/src/auth.c. The panel sends the
+# token in a form field the board does not percent-decode, so '+', '%', '&',
+# '=' and the like would work for -Reset and OTA, which use a header, and
+# fail every write from the panel. -cmatch: PowerShell's -match ignores case,
+# which does not matter here, but the board's rule is exact and so is this.
+if ($Token -cnotmatch '^[A-Za-z0-9_-]+$') {
+    throw "token may hold only A-Z, a-z, 0-9, '-' and '_' (app/src/auth.h); use -Generate for one that does"
 }
 
 # REDACTION. The Zephyr shell ECHOES what it is sent, so the board's reply to

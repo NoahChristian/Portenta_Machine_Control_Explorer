@@ -30,6 +30,16 @@ the token in the same `kvs` partition as the WiFi credentials, so it survives
 every OTA, and the board confirms the length back before the script reports
 success.
 
+**A token is 16 to 64 of `A-Z`, `a-z`, `0-9`, `-` and `_`**, which is the
+alphabet `-Generate` draws from. Both the script and the board refuse
+anything else. The panel sends the token in a form field that the board does
+not percent-decode, so a token holding `+`, `%`, `&` or `=` would arrive
+encoded and never match. It would still work for `/reset` and OTA, which
+carry it in the `X-PMC-Token` header, and every write from the panel would
+fail with "bad or missing token". A board provisioned with such a token
+before the rule existed keeps it, so OTA still reaches it, and warns at boot;
+re-provision it with `-Generate`.
+
 It gates every write. A board with nothing provisioned still boots, still
 serves the panel, and **refuses every write**, saying which - the safe default
 for a board whose outputs switch 24 V.

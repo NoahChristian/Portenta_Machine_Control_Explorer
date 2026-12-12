@@ -82,6 +82,18 @@ static int tok_set(const char *key, size_t len, settings_read_cb read_cb,
 	   is visible in a boot log; printing the value would undo the whole
 	   point of moving it out of the image. */
 	LOG_INF("write token loaded from NVS (%u characters)", (unsigned)len);
+
+	/*
+	 * LOADED ANYWAY, but said. A token stored before the character rule
+	 * still opens /reset and /ota, which carry it in a header - and /ota is
+	 * how this image reached the board, so refusing it here would cut off
+	 * the path that delivers the fix. Only panel writes fail with it.
+	 */
+	if (!pmc_auth_token_chars_ok(tmp, len)) {
+		LOG_WRN("stored token holds a character outside A-Z a-z 0-9 - _, "
+			"so writes from the panel will be refused; "
+			"re-provision with tools/token_provision.ps1 -Generate");
+	}
 	return 0;
 }
 
@@ -94,6 +106,22 @@ SETTINGS_STATIC_HANDLER_DEFINE(pmc_tok, PMC_AUTH_KEY, NULL, tok_set, NULL,
 			       NULL);
 
 /* ------------------------------------------------------------- public ---- */
+
+bool pmc_auth_token_chars_ok(const char *tok, size_t len)
+{
+	if (tok == NULL) {
+		return false;
+	}
+	for (size_t i = 0; i < len; i++) {
+		const char c = tok[i];
+
+		if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+		      (c >= '0' && c <= '9') || c == '-' || c == '_')) {
+			return false;
+		}
+	}
+	return true;
+}
 
 bool pmc_auth_configured(void)
 {
@@ -166,6 +194,9 @@ int pmc_auth_set(const char *tok)
 
 	len = strlen(tok);
 	if (len < PMC_AUTH_TOKEN_MIN || len > PMC_AUTH_TOKEN_MAX) {
+		return -EINVAL;
+	}
+	if (!pmc_auth_token_chars_ok(tok, len)) {
 		return -EINVAL;
 	}
 
@@ -244,9 +275,18 @@ static int cmd_token_set(const struct shell *sh, size_t argc, char **argv)
 
 	rc = pmc_auth_set(argv[1]);
 	if (rc == -EINVAL) {
-		shell_error(sh, "token must be %u..%u characters, got %u",
-			    PMC_AUTH_TOKEN_MIN, PMC_AUTH_TOKEN_MAX,
-			    (unsigned)strlen(argv[1]));
+		const size_t len = strlen(argv[1]);
+
+		if (len < PMC_AUTH_TOKEN_MIN || len > PMC_AUTH_TOKEN_MAX) {
+			shell_error(sh, "token must be %u..%u characters, got %u",
+				    PMC_AUTH_TOKEN_MIN, PMC_AUTH_TOKEN_MAX,
+				    (unsigned)len);
+		} else {
+			/* The token is not echoed: the shell already did. */
+			shell_error(sh, "token may hold only A-Z, a-z, 0-9, '-' "
+				    "and '_' - the panel sends it in a form "
+				    "field that is not percent-decoded");
+		}
 		return -EINVAL;
 	}
 	if (rc != 0) {

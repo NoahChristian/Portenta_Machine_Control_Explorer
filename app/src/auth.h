@@ -83,6 +83,17 @@ extern "C" {
 #define PMC_AUTH_TOKEN_MIN 16
 #define PMC_AUTH_TOKEN_MAX 64
 
+/*
+ * The characters a token may hold: A-Z, a-z, 0-9, '-' and '_', the alphabet
+ * tools/token_provision.ps1 -Generate draws from. The /io route reads the
+ * token out of a urlencoded form body and does not percent-decode it
+ * (form_field.h), so a token holding '+', '%', '&', '=' or anything else a
+ * browser escapes would arrive encoded and never match. It would still work
+ * for /reset and /ota, which carry it in a header, and fail every write from
+ * the panel with "bad or missing token". Refused at provisioning instead.
+ */
+bool pmc_auth_token_chars_ok(const char *tok, size_t len);
+
 /* True when a token is provisioned. False means every write is refused. */
 bool pmc_auth_configured(void);
 
@@ -98,8 +109,8 @@ bool pmc_auth_ok(const char *presented);
 
 /*
  * Store a token in NVS, replacing any existing one. Returns 0, or -EINVAL
- * when the length is outside [PMC_AUTH_TOKEN_MIN, PMC_AUTH_TOKEN_MAX], or the
- * settings backend's error.
+ * when the length is outside [PMC_AUTH_TOKEN_MIN, PMC_AUTH_TOKEN_MAX] or a
+ * character fails pmc_auth_token_chars_ok(), or the settings backend's error.
  *
  * The RAM copy is only updated once the write to flash has succeeded, so a
  * failed save leaves the board answering to the token it already had rather

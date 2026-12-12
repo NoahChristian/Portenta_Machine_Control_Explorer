@@ -85,6 +85,33 @@ ZTEST(auth, test_length_bounds)
 	zassert_equal(pmc_auth_set(NULL), -EINVAL);
 }
 
+ZTEST(auth, test_only_form_safe_characters)
+{
+	/* The panel sends the token in a form field that is not
+	 * percent-decoded, so anything a browser would escape can never match
+	 * there. Each of these is 16+ characters, so only the character is
+	 * wrong. */
+	static const char *const bad[] = {
+		"abcdefghijklmno+", "abcdefghijklmno%", "abcdefghijklmno&",
+		"abcdefghijklmno=", "abcdefghijklmno/", "abcdefghijklmno.",
+		"abcdefgh ijklmno", "abcdefghijklmn\xc3\xa9", "\"bcdefghijklmnop",
+	};
+
+	zassert_ok(pmc_auth_set(TOK));
+	for (size_t i = 0; i < ARRAY_SIZE(bad); i++) {
+		zassert_equal(pmc_auth_set(bad[i]), -EINVAL, "accepted '%s'",
+			      bad[i]);
+	}
+	zassert_true(pmc_auth_ok(TOK), "a refused token replaced the stored one");
+
+	/* Exactly the -Generate alphabet. */
+	zassert_ok(pmc_auth_set("AZaz09-_AZaz09-_"));
+	zassert_true(pmc_auth_ok("AZaz09-_AZaz09-_"));
+	zassert_true(pmc_auth_token_chars_ok("A-z_9", 5));
+	zassert_false(pmc_auth_token_chars_ok("A-z_9", 6), "the NUL is a char");
+	zassert_false(pmc_auth_token_chars_ok(NULL, 0));
+}
+
 ZTEST(auth, test_replace_and_clear)
 {
 	zassert_ok(pmc_auth_set(TOK));
