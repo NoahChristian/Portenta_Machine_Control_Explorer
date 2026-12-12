@@ -78,9 +78,13 @@ $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'pmcshell.ps1')
 
 . (Join-Path $PSScriptRoot 'workspace.ps1')
-$venv = Join-Path (Get-PmcWorkspace) '.venv\Scripts'
-$smpmgr = Join-Path $venv 'smpmgr.exe'
-$img = Join-Path $repo 'build\app\zephyr\zephyr.signed.bin'
+# Scripts\ and .exe on Windows, bin/ and no suffix elsewhere: the same rule as
+# tools/build.ps1.
+$onWindows = $IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')
+$exe = if ($onWindows) { '.exe' } else { '' }
+$venv = Join-Path (Get-PmcWorkspace) $(if ($onWindows) { '.venv/Scripts' } else { '.venv/bin' })
+$smpmgr = Join-Path $venv "smpmgr$exe"
+$img = Join-Path $repo 'build/app/zephyr/zephyr.signed.bin'
 
 # Zephyr's requirements do not install smpmgr, so a venv set up by following
 # them, as docs/WEST.md describes, does not have it.
@@ -89,7 +93,7 @@ if (-not (Test-Path $smpmgr)) {
 smpmgr not found at $smpmgr.
 
 Install it into the workspace's venv, at the version this was measured with:
-    $(Join-Path $venv 'python.exe') -m pip install smpmgr==0.20.2
+    $(Join-Path $venv "python$exe") -m pip install smpmgr==0.20.2
 "@
 }
 if (-not (Test-Path $img)) {

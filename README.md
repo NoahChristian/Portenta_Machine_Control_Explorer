@@ -24,9 +24,16 @@ pip install cmake==4.4.5 ninja==1.13.2
 west blobs fetch hal_infineon
 west sdk install --version 1.0.1 -t arm-zephyr-eabi -d $HOME/zephyr-sdk-1.0.1
 
-# 2. Your own signing key, named in two gitignored files
-#    (mcuboot/README.md covers this step)
+# 2. Your own signing key, kept outside every repository, and named in the
+#    two gitignored files the bootloader and the application build read.
+#    Forward slashes, because Kconfig reads a backslash as an escape.
+#    Back the key up: mcuboot/README.md says why.
 cd Portenta_Machine_Control_Explorer
+$key = (Join-Path $HOME 'pmc-signing/pmc-explorer-ec-p256.pem') -replace '\\', '/'
+New-Item -ItemType Directory -Force (Split-Path $key) | Out-Null
+imgtool keygen -k $key -t ecdsa-p256
+"CONFIG_BOOT_SIGNATURE_KEY_FILE=`"$key`""    | Set-Content mcuboot/pmc-key.conf
+"CONFIG_MCUBOOT_SIGNATURE_KEY_FILE=`"$key`"" | Set-Content app/mcuboot-key.conf
 
 # 3. Build the bootloader and the application, then install the bootloader
 #    over USB: double-tap RESET first
@@ -375,9 +382,16 @@ reaches it again.
 ## Updating, thereafter
 
 ```powershell
-pwsh tools/wifi_provision.ps1   # once per board
-pwsh tools/ota.ps1
+pwsh tools/wifi_provision.ps1       # once per board
+pwsh tools/otahttp.ps1 -Arm -Reset  # stage, arm and reboot, over HTTP
 ```
+
+`tools/otahttp.ps1` is the documented path: it posts the signed image to the
+board's own HTTP server over TCP, which resends what it loses.
+`tools/ota.ps1`, the alternative, uploads over SMP (Simple Management
+Protocol) on UDP with `smpmgr`, which has to be installed separately. That
+protocol cannot resend a lost datagram, and on this bench it failed about
+half of all uploads. [docs/OTA.md](docs/OTA.md) has the measurement.
 
 Credentials are **not in the firmware**. They are pushed once over the USB
 shell into the `kvs` NVS partition, which sits outside both image slots and so
