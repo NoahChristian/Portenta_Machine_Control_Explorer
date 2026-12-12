@@ -1,0 +1,10 @@
+# LF in the working tree on every platform, whatever core.autocrlf says.
+#
+# Git for Windows defaults to core.autocrlf=true, which checks text files out
+# with CRLF. tools/gen_page.py --check then compares the CRLF web/index.html
+# and app/src/web_gen/page_index.h against the LF output it would write, and
+# fails in every fresh Windows clone (found 2026-12-12). The index was already
+# all LF, so this changes what a checkout writes and no committed content.
+* text=auto eol=lf
+
+*.png binary
