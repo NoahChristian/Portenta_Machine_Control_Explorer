@@ -134,8 +134,9 @@ function Find-PmcPort {
         board that replies with it is this project's firmware and nothing else
         is. Matched on the project line and not the hostname, which can now
         be provisioned per board; firmware older than that line printed the
-        hostname, which was always portentaexplorer, so the match holds both. A board running something that does not implement the
-        command simply does not answer, which is the correct outcome.
+        hostname, which was always portentaexplorer, so the match holds both.
+        A board running something that does not implement the command simply
+        does not answer, which is the correct outcome.
 
         Returns $null when nothing answers. Deliberately NOT falling back to
         "whichever port looks likely": sending a credential to the wrong board
