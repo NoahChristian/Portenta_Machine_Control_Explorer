@@ -28,11 +28,11 @@ jobs:
     timeout-minutes: 60
     steps:
       # west init -l needs the manifest repository inside the workspace.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: ws/${{ env.REPO }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
