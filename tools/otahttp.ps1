@@ -117,16 +117,21 @@ if (-not $Reset) {
 }
 
 Write-Host "==> resetting" -ForegroundColor Cyan
+# The token goes in the header: /reset reads it nowhere else, so that a page in
+# a browser cannot attach it cross-origin. See reset_handler in app/src/httpd.c.
+$rsay = $null
 try {
-    Invoke-WebRequest -Uri "http://$Target/reset" -Method Post `
-        -ContentType 'application/x-www-form-urlencoded' `
-        -Body "token=$([uri]::EscapeDataString($Token))" `
-        -TimeoutSec 10 -UseBasicParsing | Out-Null
+    $rr = Invoke-WebRequest -Uri "http://$Target/reset" -Method Post `
+        -Headers @{ 'X-PMC-Token' = $Token } `
+        -TimeoutSec 10 -UseBasicParsing
+    $rsay = ($rr.Content | Out-String).Trim()
 } catch {
     # The board reboots while answering, so a dropped connection here is the
     # expected outcome rather than a failure.
     Write-Host '    (connection dropped, which is what a reboot looks like)' -ForegroundColor DarkGray
 }
+if ($rsay) { Write-Host "    $rsay" -ForegroundColor Green }
+if ($rsay -match '^refused') { throw 'reset refused - armed, but not rebooted' }
 Write-Host ''
 Write-Host 'Reset sent. It swaps, then confirms itself only when every health' -ForegroundColor Yellow
 Write-Host 'check passes - otherwise it reverts on the reset after next.' -ForegroundColor Yellow

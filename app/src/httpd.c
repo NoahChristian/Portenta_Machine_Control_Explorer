@@ -555,8 +555,16 @@ HTTP_RESOURCE_DEFINE(io_resource, pmc_service, "/io", &io_detail);
  * "rebooted" from "fell off the network", which is the exact ambiguity this
  * hook exists to remove.
  *
- * NOT token-gated, because this is a bench instrument and the token is for
- * writes that energize 24 V outputs. A reset is recoverable by definition.
+ * TOKEN-GATED, IN THE X-PMC-Token HEADER (changed 2026-12-12). It used to be
+ * open, on the reasoning that a reset is recoverable. On a running machine it
+ * drops every output for the length of a boot, and with no gate any page open
+ * in a browser on the LAN could do that with a plain cross-origin form submit.
+ *
+ * The header rather than a form field is what closes that path: a browser
+ * sends a custom header cross-origin only after a CORS preflight, and this
+ * server answers no preflight, so a foreign page cannot attach the token
+ * even if it somehow knew it. A body field would stop a page that lacks the
+ * token and nothing more.
  */
 static void reboot_work_fn(struct k_work *w)
 {
@@ -565,18 +573,37 @@ static void reboot_work_fn(struct k_work *w)
 }
 static K_WORK_DELAYABLE_DEFINE(reboot_work, reboot_work_fn);
 
+static const char *ota_token(const struct http_request_ctx *req);
+
 static int reset_handler(struct http_client_ctx *client,
 			 enum http_transaction_status status,
 			 const struct http_request_ctx *request_ctx,
 			 struct http_response_ctx *response_ctx, void *user_data)
 {
 	static const char body[] = "rebooting\n";
+	static const char no_token[] =
+		"refused: no token provisioned on this board - see "
+		"docs/PROVISIONING.md\n";
+	static const char bad_token[] =
+		"refused: X-PMC-Token header absent or did not match\n";
 
 	ARG_UNUSED(client);
-	ARG_UNUSED(request_ctx);
 	ARG_UNUSED(user_data);
 
 	if (status != HTTP_SERVER_REQUEST_DATA_FINAL) {
+		return 0;
+	}
+
+	if (!pmc_auth_configured() || !pmc_auth_ok(ota_token(request_ctx))) {
+		const char *why = pmc_auth_configured() ? bad_token : no_token;
+
+		/* 200 with a "refused:" body, the convention every write on
+		 * this server follows and the line tools/otahttp.ps1 checks.
+		 */
+		pmc_auth_note_refusal();
+		response_ctx->body = (const uint8_t *)why;
+		response_ctx->body_len = strlen(why);
+		response_ctx->final_chunk = true;
 		return 0;
 	}
 

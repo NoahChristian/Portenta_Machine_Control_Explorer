@@ -90,8 +90,13 @@ POST /ota     body = build/app/zephyr/zephyr.signed.bin
               -> "staged <n> bytes"
 GET  /ota     -> "staged <n> bytes", the count already in slot1
 POST /io      token=<...>&do=otatest     arms it
-POST /reset   token=<...>                swaps on the next boot
+POST /reset   header X-PMC-Token: <...>  reboots; the swap happens now
 ```
+
+`/reset` takes the token **only in the header**. A browser sends a custom
+header cross-origin only after a CORS preflight, which this server never
+answers, so a page open on the LAN cannot reboot the board with a form
+submit, even one that carries the right value.
 
 **Staging and arming are two acts on purpose.** Writing slot1 changes nothing
 about what the board boots; arming does. Keeping them apart means a
