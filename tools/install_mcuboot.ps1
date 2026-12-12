@@ -54,17 +54,54 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
 
-# dfu-util ships with the Arduino IDE. Resolved by search rather than pinned to
-# one version directory, because that directory name carries a build hash.
-$dfu = Get-ChildItem -Path (Join-Path $HOME 'AppData\Local\Arduino15') -Recurse `
-        -Filter 'dfu-util.exe' -ErrorAction SilentlyContinue |
-       Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-if (-not $dfu) {
-    throw "dfu-util.exe not found under Arduino15. Install the Arduino IDE, or put dfu-util on PATH."
+# dfu-util: PATH first, then the copies the Arduino IDE installs.
+#
+# PATH FIRST because that is where a Linux or macOS package manager puts it,
+# and the message below has always told people to put it there. It used to
+# search only the Windows Arduino15 directory, so the advice could not work.
+#
+# BY VERSION, NOT BY NAME. Arduino15 holds one directory per version, such as
+# 0.10.0-arduino1 and 0.11.0-arduino5, and a text sort ranks 0.9.0 above
+# 0.11.0. The newest is taken by comparing the parsed version, then the
+# -arduinoN build number.
+function Find-DfuUtil {
+    $onPath = Get-Command dfu-util -CommandType Application -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+    if ($onPath) { return $onPath.Source }
+
+    $roots = @(
+        $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Arduino15' })  # Windows
+        (Join-Path $HOME '.arduino15')                                        # Linux
+        (Join-Path $HOME 'Library/Arduino15')                                 # macOS
+    ) | Where-Object { $_ -and (Test-Path $_) }
+
+    $found = foreach ($r in $roots) {
+        Get-ChildItem -Path $r -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in 'dfu-util', 'dfu-util.exe' } |
+            ForEach-Object {
+                # The version directory's own name, never the whole path,
+                # whose other components can hold digits and dots.
+                if ($_.Directory.Name -match '(\d+\.\d+(?:\.\d+)?)(?:-arduino(\d+))?') {
+                    [pscustomobject]@{
+                        Path    = $_.FullName
+                        Version = [version]$Matches[1]
+                        Build   = [int]$(if ($Matches[2]) { $Matches[2] } else { 0 })
+                    }
+                }
+            }
+    }
+    $found | Sort-Object Version, Build -Descending |
+        Select-Object -First 1 -ExpandProperty Path
 }
 
-$boot = Join-Path $repo 'build\mcuboot\zephyr\zephyr.bin'
-$app  = Join-Path $repo 'build\app\zephyr\zephyr.signed.bin'
+$dfu = Find-DfuUtil
+if (-not $dfu) {
+    throw "dfu-util not found on PATH or under Arduino15. Install it (apt install dfu-util, brew install dfu-util), or install the Arduino IDE's Portenta core."
+}
+Write-Host "dfu-util: $dfu" -ForegroundColor DarkGray
+
+$boot = Join-Path $repo 'build/mcuboot/zephyr/zephyr.bin'
+$app  = Join-Path $repo 'build/app/zephyr/zephyr.signed.bin'
 
 # Keep equal to pmc-partitions.dtsi. Written as literals rather than parsed out
 # of the dtsi deliberately: if these two ever disagree, the mistake should be
