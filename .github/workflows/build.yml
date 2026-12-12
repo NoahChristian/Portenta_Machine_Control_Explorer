@@ -49,14 +49,21 @@ jobs:
           .venv/bin/west update --narrow -o=--depth=1
           .venv/bin/west list -f '{name:20} {revision}'
 
+      # The job's own token, because `west sdk install` lists SDK releases
+      # through the GitHub API, and unauthenticated it shares the runner IP's
+      # 60-an-hour limit with every other job there. The first run of this
+      # workflow failed on exactly that: "API rate limit exceeded".
       - name: Python requirements, blobs and the SDK
         working-directory: ws
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           west packages pip --install -- -q
           pip install -q cmake==4.4.5 ninja==1.13.2
           west blobs fetch hal_infineon > /dev/null
           west sdk install --version "$SDK_VERSION" -t arm-zephyr-eabi \
-            -d "$HOME/zephyr-sdk-$SDK_VERSION"
+            -d "$HOME/zephyr-sdk-$SDK_VERSION" \
+            --personal-access-token "$GH_TOKEN"
 
       - name: Checks that need no board
         working-directory: ws/${{ env.REPO }}
