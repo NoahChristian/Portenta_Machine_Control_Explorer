@@ -119,8 +119,8 @@ image that will not confirm must say why.
 
 ## The keys
 
-A **per-project** ECDSA P-256 key, kept outside every repository in
-`Documents/Arduino/mcuboot-signing/`. Proven in both directions with
+A **per-project** ECDSA P-256 key, kept outside every repository; making
+your own is in [mcuboot/README.md](../mcuboot/README.md). Proven in both directions with
 `imgtool verify`: the correct key reports "Image was correctly validated", and
 a sibling project's key on this bench reports "No signature found for the given
 key". So an image built for another board here cannot install on this one.
@@ -133,7 +133,7 @@ half.
 `mcuboot/pmc.conf` carries a **fail-closed placeholder** for the key path:
 
 ```
-CONFIG_BOOT_SIGNATURE_KEY_FILE="MISSING-pmc-key.conf--see-mcuboot-README.pem"
+CONFIG_BOOT_SIGNATURE_KEY_FILE="MISSING-pmc-key.conf--see-docs-OTA.md.pem"
 ```
 
 overridden by the gitignored `pmc-key.conf`, listed **last** on the command
@@ -144,6 +144,7 @@ will accept. And falling back to it is easy to do by accident, because
 `pmc-key.conf` is gitignored and `git clean -xdf` deletes it.
 
 Proved by planting the failure: building with `pmc.conf` alone fails with
+the following, captured when the placeholder still had an earlier name:
 
 ```
 ninja: error: '...MISSING-pmc-key.conf--see-mcuboot-README.pem',

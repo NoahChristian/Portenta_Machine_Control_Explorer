@@ -132,8 +132,7 @@ if ($Mcuboot) {
 mcuboot/pmc-key.conf is missing, so the signing key path is unknown.
 
 Copy mcuboot/pmc-key.conf.example to mcuboot/pmc-key.conf and point it at the
-real key. The key itself lives outside every repository, in
-Documents/Arduino/mcuboot-signing/. See mcuboot/README.md.
+real key, which lives outside every repository. See mcuboot/README.md.
 "@
     }
 
@@ -184,8 +183,7 @@ app/mcuboot-key.conf is missing, so no image can be signed and nothing built
 here can be installed - over OTA or otherwise.
 
 Copy app/mcuboot-key.conf.example to app/mcuboot-key.conf and point it at the
-real key. The key itself lives outside every repository, in
-Documents/Arduino/mcuboot-signing/. See mcuboot/README.md.
+real key, which lives outside every repository. See mcuboot/README.md.
 "@
 }
 $appArgs += "-DEXTRA_CONF_FILE=$appKeyConf"

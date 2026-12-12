@@ -44,8 +44,8 @@ keys=$(printf '%s\n' "$staged" \
 if [ -n "$keys" ]; then
   say "BLOCKED: something that looks like a private key is staged:"
   printf '%s\n' "$keys" | sed 's/^/  /' >&2
-  say "  The signing key never enters this repo. It belongs in"
-  say "  Documents/Arduino/mcuboot-signing/, which is in no repository."
+  say "  The signing key never enters this repo. Keep it in a directory"
+  say "  that is in no repository. See mcuboot/README.md."
   fail=1
 fi
 if printf '%s\n' "$added" | grep -qE 'BEGIN (EC |RSA |OPENSSH |)PRIVATE KEY'; then
