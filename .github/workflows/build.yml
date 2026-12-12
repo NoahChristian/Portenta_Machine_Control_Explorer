@@ -1,0 +1,81 @@
+# Build the application and MCUboot from west.yml alone, on Linux, and run the
+# repository's own checks that need no board.
+#
+# What this proves: that a workspace made from west.yml on a machine that has
+# never seen this bench builds both halves, and that the committed generated
+# files still match their sources. What it does not: anything about hardware.
+#
+# The signing key is a throwaway made in the job, so the images it produces
+# are signed by a key nobody holds. That is deliberate. They are not uploaded.
+
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REPO: Portenta_Machine_Control_Explorer
+  SDK_VERSION: 1.0.1
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # west init -l needs the manifest repository inside the workspace.
+      - uses: actions/checkout@v4
+        with:
+          path: ws/${{ env.REPO }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: West and the workspace
+        working-directory: ws
+        run: |
+          python -m venv .venv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          .venv/bin/pip install -q west
+          .venv/bin/west init -l "$REPO"
+          # --narrow and depth 1 fetch only each pinned commit. The boot
+          # banner then shows a bare SHA instead of a git describe string,
+          # because no tags are fetched; docs/WEST.md records that.
+          .venv/bin/west update --narrow -o=--depth=1
+          .venv/bin/west list -f '{name:20} {revision}'
+
+      - name: Python requirements, blobs and the SDK
+        working-directory: ws
+        run: |
+          west packages pip --install -- -q
+          pip install -q cmake==4.4.5 ninja==1.13.2
+          west blobs fetch hal_infineon > /dev/null
+          west sdk install --version "$SDK_VERSION" -t arm-zephyr-eabi \
+            -d "$HOME/zephyr-sdk-$SDK_VERSION"
+
+      - name: Checks that need no board
+        working-directory: ws/${{ env.REPO }}
+        run: |
+          python tools/gen_page.py --check
+          python tools/gen_board.py --check
+          python tools/docscan.py
+          sh tools/test_flash0.sh
+          sh tools/test_secrets_rule.sh
+
+      - name: A throwaway signing key
+        working-directory: ws/${{ env.REPO }}
+        run: |
+          key="$RUNNER_TEMP/throwaway-ec-p256.pem"
+          imgtool keygen -k "$key" -t ecdsa-p256
+          printf 'CONFIG_BOOT_SIGNATURE_KEY_FILE="%s"\n' "$key" > mcuboot/pmc-key.conf
+          printf 'CONFIG_MCUBOOT_SIGNATURE_KEY_FILE="%s"\n' "$key" > app/mcuboot-key.conf
+
+      - name: Build the application and MCUboot
+        working-directory: ws/${{ env.REPO }}
+        shell: pwsh
+        run: ./tools/build.ps1 -Pristine -Mcuboot

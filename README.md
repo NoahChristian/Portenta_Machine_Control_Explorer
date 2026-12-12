@@ -3,6 +3,54 @@
 A browser-served diagnostic panel for the Arduino Portenta Machine Control
 (AKX00032), running native Zephyr with dual-slot MCUboot updates over WiFi.
 
+## Quickstart
+
+You need Python 3.12 or newer (Zephyr's CMake refuses anything older), git,
+and PowerShell 7 (`pwsh`), which runs on Windows, Linux and macOS. On Linux or macOS, activate with
+`.venv/bin/activate` and use `.venv/bin` where the lines below say
+`.venv/Scripts`.
+
+```powershell
+# 1. A workspace from this repository's west.yml: Zephyr, six modules and
+#    the HtmlTpl engine, each pinned to a commit
+python -m venv pmc-ws/.venv
+$env:PATH = "$PWD/pmc-ws/.venv/Scripts;$env:PATH"
+pip install west
+west init -m https://github.com/NoahChristian/Portenta_Machine_Control_Explorer pmc-ws
+cd pmc-ws
+west update
+west packages pip --install
+pip install cmake==4.4.5 ninja==1.13.2
+west blobs fetch hal_infineon
+west sdk install --version 1.0.1 -t arm-zephyr-eabi -d $HOME/zephyr-sdk-1.0.1
+
+# 2. Your own signing key, named in two gitignored files
+#    (mcuboot/README.md covers this step)
+cd Portenta_Machine_Control_Explorer
+
+# 3. Build the bootloader and the application, then install the bootloader
+#    over USB: double-tap RESET first
+pwsh tools/build.ps1 -Mcuboot
+pwsh tools/install_mcuboot.ps1
+
+# 4. WiFi and the write token go to the board's non-volatile storage (NVS),
+#    once per board
+pwsh tools/wifi_provision.ps1
+pwsh tools/token_provision.ps1
+
+# 5. Every later image goes over the network
+pwsh tools/otahttp.ps1 -Arm -Reset
+```
+
+Then open `http://portentaexplorer.local/`. The build was measured from a
+fresh workspace on Windows; on Linux it is what the CI (continuous
+integration) job in `.github/workflows/build.yml` runs, and macOS is untested.
+The bench scripts in steps 3 to 5 (USB install, serial provisioning, upload)
+have only been run on Windows.
+[docs/WEST.md](docs/WEST.md) explains each workspace step,
+[docs/OTA.md](docs/OTA.md) the update path, and
+[docs/PROVISIONING.md](docs/PROVISIONING.md) the credentials.
+
 ## Why
 
 The Machine Control is a capable industrial carrier — 8 digital inputs, 8
@@ -239,7 +287,9 @@ would make this project the signing authority on your board. You generate your
 own key instead, below, and nothing here is ever asked to sign for you.
 
 Needs a Zephyr west workspace, the Zephyr SDK, and a checkout of
-**Arduino_HTTP_HTML** beside this repository — see the table above.
+**Arduino_HTTP_HTML** beside this repository — see the table above. A
+workspace made from `west.yml`, as in the [quickstart](#quickstart), has all
+three, the engine at the commit last built.
 Override its location with `-DHTMLTPL_DIR=<path>` or `$env:HTMLTPL_DIR`.
 
 Every argument in the build script was arrived at by a build failing in a way
