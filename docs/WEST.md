@@ -27,14 +27,59 @@ move:
   repository's diff showing it. Listing each module here puts every change in
   the diff of the commit that made it.
 
-All 83 projects Zephyr's manifest names are listed, including the 13 the
-default group filter skips (BabbleSim and `tflite-micro`). The list was not
-narrowed to the modules this firmware uses: `zephyr_modules.txt` in the build
-directory lists 67 modules for the application and the same 67 for MCUboot,
-and
-removing one could silently turn a Kconfig option off rather than fail the
-build. Narrowing it would have to be proved by a build in a workspace that
-holds only the narrowed set.
+## Eight projects, not 83
+
+The manifest lists Zephyr, the six modules the two builds compile from, and
+the HtmlTpl engine, `Arduino_HTTP_HTML`. Zephyr's own manifest names 83 projects,
+and `west update` against all of them clones about 80 repositories for one
+STM32H7 board.
+
+| Project | Why |
+|---|---|
+| `zephyr` | the kernel |
+| `cmsis_6` | Cortex-M core headers |
+| `hal_stm32` | the STM32H7 HAL (hardware abstraction layer) |
+| `hal_infineon` | the WiFi module's driver, and its blobs |
+| `littlefs` | the file system |
+| `zcbor` | mcumgr's CBOR (Concise Binary Object Representation) encoding |
+| `mcuboot` | the bootloader, and the image format the application links against |
+| `Arduino_HTTP_HTML` | the HtmlTpl engine, compiled into the application |
+
+`MODULES` in `tools/pin_west.py` is that list, and the generator writes only
+these. The engine is pinned to the checkout the build compiles from (the
+`HTMLTPL_DIR` default, beside this repository), under the same refusals as
+Zephyr: no local edits, and a commit some remote branch holds.
+
+### How the list was found, and proved (2026-12-12)
+
+**Found** from `compile_commands.json` in `build/app` and `build/mcuboot`: a
+project counts as used when any compiled source or include path lies under
+it. The application touches the six modules above; MCUboot touches only
+`cmsis_6`, `hal_stm32` and `mcuboot`. No `mbedtls`, `tf-psa-crypto` or
+`cmsis`: MCUboot's ECDSA (Elliptic Curve Digital Signature Algorithm) P-256
+check here uses the TinyCrypt copy in its own `ext/`.
+
+**Proved** by a build, because a compile command cannot show a module whose
+only effect is through Kconfig, and removing one removes its Kconfig with it.
+A scratch workspace was made with `west init -l` from the new `west.yml`
+alone, then `west update` and `west blobs fetch hal_infineon`. It held exactly
+those 8 projects. `tools/build.ps1 -Pristine -Mcuboot` was run in it and in
+the bench workspace (all 83), from the same commit, and the results compared:
+
+- **MCUboot `zephyr.bin`: byte-identical**, 42,236 bytes.
+- **Application `zephyr.bin`: 1,156,944 bytes against 1,156,948**, and every
+  defined symbol the same size. The only differing string is the build time.
+  The 4 bytes are the linker's string merging: the scratch build ran at
+  08:07:03, so a separate `"03"` literal elsewhere in the image was folded into
+  the tail of that time string, saving 3 bytes plus 1 of alignment.
+- **`.config`**, after dropping the `CONFIG_ZEPHYR_*_MODULE` presence lines
+  and the per-module menu comments: the bench build alone sets
+  `CONFIG_HAS_SEGGER_RTT=y` (the board supports SEGGER's Real-Time Transfer,
+  and `USE_SEGGER_RTT` is off in both), `CONFIG_MBEDTLS_VERSION_4_x=y`, `CONFIG_TF_PSA_CRYPTO_MODULE_DIR`,
+  and in MCUboot `CONFIG_MBEDTLS_PROMPTLESS=y`. Nothing was compiled from any
+  of them, which the identical symbol sizes show.
+
+Adding to this list, or trimming it, needs the same proof again.
 
 ## A new workspace from this manifest
 
@@ -49,7 +94,6 @@ west packages pip --install
 pip install cmake==4.4.5 ninja==1.13.2
 pip install smpmgr==0.20.2                  # only for tools/ota.ps1
 west blobs fetch hal_infineon
-git clone https://github.com/NoahChristian/Arduino_HTTP_HTML
 ```
 
 `west update` does not fetch binary blobs. The Portenta's WiFi module, a
@@ -60,10 +104,10 @@ is not readable". Each blob is checked against a SHA-256 hash in the pinned
 `hal_infineon` commit, so the blobs are pinned exactly like the source.
 
 `west packages pip --install` installs Zephyr's Python requirements, which do
-**not** include CMake or Ninja; the last line before the clone does. Without
-it `tools/build.ps1` stops and says which one is missing. `Arduino_HTTP_HTML`
-goes in the workspace root, which is beside this repository, where the build
-looks for it.
+**not** include CMake or Ninja; the `pip install cmake` line does. Without
+it `tools/build.ps1` stops and says which one is missing. `west update` puts
+`Arduino_HTTP_HTML` in the workspace root, which is beside this repository,
+where the build looks for it.
 
 This repository lands at `pmc-ws/Portenta_Machine_Control_Explorer`, Zephyr
 at `pmc-ws/zephyr`. Every tool here takes the repository's parent as the

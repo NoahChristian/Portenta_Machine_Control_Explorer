@@ -18,6 +18,11 @@ names, built something no SHA in the output describes. It also refuses a
 Zephyr commit that no remote branch contains: west fetches by SHA from the
 URL, and a commit that exists only on this machine makes `west update` fail on
 every other one.
+
+Only the modules in MODULES are written, not all of Zephyr's. And the HtmlTpl
+engine, Arduino_HTTP_HTML, is written as one more project, pinned to the
+checkout the build compiles from, under the same two refusals: no local edits,
+and a commit some remote branch holds. See docs/WEST.md.
 """
 
 import argparse
@@ -42,7 +47,30 @@ HEADER = """\
 # imported. A branch or tag name would let `west update` move the tree under an
 # unchanged manifest; an `import:` would hand the module list to whatever
 # Zephyr's own west.yml says at that commit. See docs/WEST.md.
+#
+# Only the modules the application and MCUboot compile from are listed, and
+# the HtmlTpl engine (Arduino_HTTP_HTML) is one of the projects, so that
+# `west init -m` and `west update` give a workspace that builds.
 """
+
+# The Zephyr modules either build compiles a source or an include path from,
+# found from compile_commands.json in build/app and build/mcuboot and then
+# proved by a pristine build in a workspace holding only these: docs/WEST.md.
+# A module dropped from here vanishes from the workspace, and with it its
+# Kconfig, so adding to or trimming this list needs the same proof again.
+MODULES = (
+    "cmsis_6",
+    "hal_infineon",     # the WiFi module's driver and its blobs
+    "hal_stm32",
+    "littlefs",
+    "mcuboot",
+    "zcbor",            # mcumgr's encoding
+)
+
+# The engine is compiled into the application from a checkout beside this
+# repository (HTMLTPL_DIR in app/CMakeLists.txt), which in a workspace made
+# by `west init -m` is the workspace root. This is that same lookup.
+ENGINE = "Arduino_HTTP_HTML"
 
 
 def run(args, cwd):
@@ -78,6 +106,25 @@ def west_exe(ws):
     return "west"
 
 
+def engine_project():
+    d = Path(os.environ.get("HTMLTPL_DIR") or REPO.parent / ENGINE)
+    if not (d / "src" / "HtmlTplEngine.cpp").is_file():
+        sys.exit(f"pin_west: no {ENGINE} checkout at {d}")
+    if run(["git", "status", "--porcelain"], d).strip():
+        sys.exit(f"pin_west: {d} has local changes, so no SHA describes "
+                 "what the build compiled")
+    sha = run(["git", "rev-parse", "HEAD"], d).strip()
+    if not run(["git", "branch", "-r", "--contains", sha], d).strip():
+        sys.exit(f"pin_west: {ENGINE} {sha} is on no remote branch; "
+                 "push it, or `west update` fails everywhere else")
+    return {
+        "name": ENGINE,
+        "url": run(["git", "remote", "get-url", "origin"], d).strip(),
+        "revision": sha,
+        "path": ENGINE,
+    }
+
+
 def build_manifest(ws):
     west = west_exe(ws)
 
@@ -101,7 +148,18 @@ def build_manifest(ws):
         "path": self_["path"],
         "west-commands": self_["west-commands"],
     }
-    projects = [zephyr] + sorted(resolved["projects"], key=lambda p: p["name"])
+    by_name = {p["name"]: p for p in resolved["projects"]}
+    missing = [n for n in MODULES if n not in by_name]
+    if missing:
+        sys.exit("pin_west: the workspace's manifest has no project named "
+                 + ", ".join(missing))
+    # A group filter is not written, so a kept project in a filtered group
+    # would start being cloned without anyone deciding it should.
+    off = {g[1:] for g in resolved.get("group-filter", []) if g.startswith("-")}
+    for n in MODULES:
+        if off & set(by_name[n].get("groups", [])):
+            sys.exit(f"pin_west: {n} is in a group this workspace filters out")
+    projects = [zephyr] + [by_name[n] for n in sorted(MODULES)] + [engine_project()]
 
     # Reachability, for Zephyr only. Every module SHA came from Zephyr's
     # manifest and was fetched from its URL by `west update`, and `west compare`
@@ -114,8 +172,6 @@ def build_manifest(ws):
                  "push it, or `west update` fails everywhere else")
 
     m = {"manifest": {}}
-    if "group-filter" in resolved:
-        m["manifest"]["group-filter"] = resolved["group-filter"]
     m["manifest"]["projects"] = projects
     m["manifest"]["self"] = {"path": REPO.name}
     return HEADER + "\n" + yaml.safe_dump(m, sort_keys=False, width=100)
