@@ -13,7 +13,7 @@
       and is accepted silently on the command line, after which the shield is
       "not found" and the error lists four unrelated shields.
 
-      The venv's Scripts directory must be on PATH, because cmake and ninja
+      The venv's Scripts (or bin) directory must be on PATH, because cmake and ninja
       live there and nowhere else on this machine. Without it west reports
       "CMake is not installed or cannot be found", which sounds like a missing
       install rather than a missing PATH entry.
@@ -66,7 +66,13 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'workspace.ps1')
 $workspace = Get-PmcWorkspace
-$venvScripts = Join-Path $workspace '.venv\Scripts'
+# WINDOWS, LINUX AND MACOS. A venv keeps its programs in Scripts\ with .exe
+# names on Windows and in bin/ without them elsewhere; those two names are the
+# only difference this script has to know about. Every other path is written
+# with forward slashes, which Windows accepts and the others require.
+$onWindows = $IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')
+$exe = if ($onWindows) { '.exe' } else { '' }
+$venvScripts = Join-Path $workspace $(if ($onWindows) { '.venv/Scripts' } else { '.venv/bin' })
 $sdk = Join-Path $HOME 'zephyr-sdk-1.0.1'
 
 foreach ($required in @($workspace, $venvScripts, $sdk)) {
@@ -78,26 +84,26 @@ foreach ($required in @($workspace, $venvScripts, $sdk)) {
 # Zephyr's requirements files do not install CMake or Ninja, so a venv made by
 # following them has neither, and west then says only "CMake is not installed
 # or cannot be found". Measured 2026-12-07 in a workspace made from west.yml.
-foreach ($tool in @('cmake.exe', 'ninja.exe')) {
+foreach ($tool in @("cmake$exe", "ninja$exe")) {
     if (-not (Test-Path (Join-Path $venvScripts $tool))) {
         throw @"
 $tool is not in $venvScripts.
 
 Install both into the workspace's venv, at the versions this was measured with:
-    $(Join-Path $venvScripts 'python.exe') -m pip install cmake==4.4.5 ninja==1.13.2
+    $(Join-Path $venvScripts "python$exe") -m pip install cmake==4.4.5 ninja==1.13.2
 "@
     }
 }
 
 # PATH first: cmake and ninja are in the venv, not on the system PATH.
-$env:PATH = "$venvScripts;$env:PATH"
+$env:PATH = $venvScripts + [IO.Path]::PathSeparator + $env:PATH
 $env:ZEPHYR_BASE = Join-Path $workspace 'zephyr'
 $env:ZEPHYR_SDK_INSTALL_DIR = $sdk
 $env:ZEPHYR_TOOLCHAIN_VARIANT = 'zephyr'
 
 $board  = 'arduino_portenta_h7/stm32h747xx/m7'
 $shield = 'arduino_portenta_machine_control'
-$west   = Join-Path $venvScripts 'west.exe'
+$west   = Join-Path $venvScripts "west$exe"
 
 # -Pristine DELETES THE BUILD DIRECTORIES ITSELF instead of passing
 # `-p always` to west. West cleans by running cmake/pristine.cmake from the
@@ -108,8 +114,8 @@ $west   = Join-Path $venvScripts 'west.exe'
 # west.yml. Deleting the directory has the same result and reads nothing
 # from the old build.
 if ($Pristine) {
-    $dirs = @(Join-Path $repo 'build\app')
-    if ($Mcuboot) { $dirs += Join-Path $repo 'build\mcuboot' }
+    $dirs = @(Join-Path $repo 'build/app')
+    if ($Mcuboot) { $dirs += Join-Path $repo 'build/mcuboot' }
     foreach ($d in $dirs) {
         if (Test-Path $d) {
             Write-Host "  pristine: deleting $d" -ForegroundColor DarkGray
@@ -120,7 +126,7 @@ if ($Pristine) {
 
 # --- MCUboot ----------------------------------------------------------------
 if ($Mcuboot) {
-    $keyConf = Join-Path $repo 'mcuboot\pmc-key.conf'
+    $keyConf = Join-Path $repo 'mcuboot/pmc-key.conf'
     if (-not (Test-Path $keyConf)) {
         # Refusing here rather than letting the build fall back is the whole
         # point of the fail-closed placeholder in mcuboot/pmc.conf. MCUboot's
@@ -136,15 +142,15 @@ real key, which lives outside every repository. See mcuboot/README.md.
 "@
     }
 
-    $mcubootSrc = Join-Path $workspace 'bootloader\mcuboot\boot\zephyr'
+    $mcubootSrc = Join-Path $workspace 'bootloader/mcuboot/boot/zephyr'
     $confList = @(
-        (Join-Path $repo 'mcuboot\pmc.conf')
+        (Join-Path $repo 'mcuboot/pmc.conf')
         $keyConf                      # LAST, so its real key path wins
     ) -join ';'
 
     Write-Host "==> MCUboot" -ForegroundColor Cyan
-    & $west build -b $board $mcubootSrc -d (Join-Path $repo 'build\mcuboot') -- `
-        "-DEXTRA_DTC_OVERLAY_FILE=$(Join-Path $repo 'mcuboot\pmc.overlay')" `
+    & $west build -b $board $mcubootSrc -d (Join-Path $repo 'build/mcuboot') -- `
+        "-DEXTRA_DTC_OVERLAY_FILE=$(Join-Path $repo 'mcuboot/pmc.overlay')" `
         "-DEXTRA_CONF_FILE=$confList" `
         '-DCONFIG_CONSOLE=n' `
         '-DCONFIG_BOARD_SERIAL_BACKEND_CDC_ACM=n'
@@ -176,7 +182,7 @@ $appArgs = @(
 # names the wrong cause and sends you off to rebuild a bootloader that was
 # never the problem. The size table even said "Flash zephyr.signed.bin" about
 # a file that did not exist.
-$appKeyConf = Join-Path $repo 'app\mcuboot-key.conf'
+$appKeyConf = Join-Path $repo 'app/mcuboot-key.conf'
 if (-not (Test-Path $appKeyConf)) {
     throw @"
 app/mcuboot-key.conf is missing, so no image can be signed and nothing built
@@ -193,7 +199,7 @@ if ($ExtraArgs.Count -gt 0) {
     $appArgs += $ExtraArgs
 }
 
-& $west build -b $board (Join-Path $repo 'app') -d (Join-Path $repo 'build\app') -- @appArgs
+& $west build -b $board (Join-Path $repo 'app') -d (Join-Path $repo 'build/app') -- @appArgs
 if ($LASTEXITCODE -ne 0) { throw "application build failed" }
 
 # --- What was produced ------------------------------------------------------
@@ -202,9 +208,9 @@ if ($LASTEXITCODE -ne 0) { throw "application build failed" }
 # build, and because `pmc parts` on the running board prints the same numbers
 # from the other side. If the two ever disagree, trust neither until you know
 # why.
-$elf = Join-Path $repo 'build\app\zephyr\zephyr.elf'
-$bin = Join-Path $repo 'build\app\zephyr\zephyr.bin'
-$signed = Join-Path $repo 'build\app\zephyr\zephyr.signed.bin'
+$elf = Join-Path $repo 'build/app/zephyr/zephyr.elf'
+$bin = Join-Path $repo 'build/app/zephyr/zephyr.bin'
+$signed = Join-Path $repo 'build/app/zephyr/zephyr.signed.bin'
 
 Write-Host ""
 foreach ($f in @($bin, $signed)) {
