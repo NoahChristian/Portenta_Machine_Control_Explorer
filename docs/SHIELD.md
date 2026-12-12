@@ -18,7 +18,7 @@ used without the rest of it. Add it to your own `west.yml`:
 ```yaml
     - name: Portenta_Machine_Control_Explorer
       url: https://github.com/NoahChristian/Portenta_Machine_Control_Explorer
-      revision: main            # or a commit, which is better
+      revision: v0.13.0         # a release tag or a commit, not main
       path: modules/pmc
 ```
 
