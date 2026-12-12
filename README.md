@@ -43,8 +43,9 @@ pwsh tools/otahttp.ps1 -Arm -Reset
 ```
 
 Then open `http://portentaexplorer.local/`. The build was measured from a
-fresh workspace on Windows; on Linux it is what the CI (continuous
-integration) job in `.github/workflows/build.yml` runs, and macOS is untested.
+fresh workspace on Windows and on Linux (Ubuntu 22.04), and it is what the
+CI (continuous integration) job in `.github/workflows/build.yml` runs; macOS
+is untested.
 The bench scripts in steps 3 to 5 (USB install, serial provisioning, upload)
 have only been run on Windows.
 [docs/WEST.md](docs/WEST.md) explains each workspace step,

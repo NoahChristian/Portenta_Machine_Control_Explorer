@@ -81,6 +81,35 @@ the bench workspace (all 83), from the same commit, and the results compared:
 
 Adding to this list, or trimming it, needs the same proof again.
 
+### On Linux, and why its image is 40 bytes shorter (2026-12-12)
+
+A workspace made from this `west.yml` on Ubuntu 22.04 under WSL (Windows
+Subsystem for Linux), with Python 3.12, built both halves with
+`pwsh tools/build.ps1 -Pristine -Mcuboot`, showing the same two warnings as
+the Windows build. MCUboot is not comparable, because it was signed with a
+throwaway key. The application came out at 1,156,908 bytes against 1,156,948
+on Windows, with every defined symbol the same size; all 40 bytes are in
+`rodata`.
+
+They are line endings. The WiFi module's NVRAM (non-volatile settings) text,
+`whd-expansion/.../COMPONENT_MURATA-1DX/cyw94343cy8cmod.txt` in
+`hal_infineon`, is compiled into the image as a string. It is LF in git, and
+Git for Windows' default `core.autocrlf=true` checks it out as CRLF in every
+module of a Windows workspace, which this repository's `.gitattributes`
+cannot reach. So a Windows build carries one extra byte per line, 40 lines.
+Every image measured on the board so far was a Windows build, so the driver
+reads the CRLF form; the LF form, which a Linux build or CI produces, has
+not yet run on hardware.
+
+Two things that cost a run each on WSL:
+
+- **Python 3.12 or newer.** Ubuntu 22.04 ships 3.10, and Zephyr's CMake stops
+  with "Could NOT find Python3 ... Required is at least version 3.12".
+- **WSL appends the Windows PATH**, and CMake treats every `.../bin` on PATH as
+  an install prefix. With `C:\Users\<you>\bin` on it, `west sdk install`
+  reported the **Windows** SDK under `/mnt/c/...` as already installed and then
+  failed to run its `setup.sh`. Remove the `/mnt/` entries from PATH first.
+
 ## A new workspace from this manifest
 
 ```powershell
