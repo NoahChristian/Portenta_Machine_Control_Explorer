@@ -335,6 +335,27 @@ honest** below.)
 
 ---
 
+## Built but not yet on the board: 0.13.0
+
+Every change below builds, and the pure parts are unit-tested on
+`native_sim`, but the last image flashed was 0.12.0+147. None of these has
+run on hardware yet. Check them together at the next flash, rather than
+flashing for each one.
+
+- **`POST /reset` needs the token.** With no `X-PMC-Token` header it should be
+  refused; with the right one it should reboot; `otahttp.ps1 -Arm -Reset`
+  should work end to end.
+- **The provisioned hostname.** `hostname_provision.ps1 -Name <name>`, then
+  check that `<name>.local` resolves, survives a reboot and an OTA, and that
+  `-Clear` brings `portentaexplorer` back.
+- **The token character rule.** `token set` with a `+` in it should be refused
+  with the character message.
+- **`canopen selftest`** still passes 10 of 10. The SDO server moved into
+  `co_sdo.c`, and only the host tests have run it since.
+- **WiFi on a Linux- or CI-built image.** Every image flashed so far came from
+  Windows, where the radio's settings file is checked out with CRLF line
+  endings; a Linux build carries it with LF (`docs/WEST.md`).
+
 ## Left over from 0.12.0
 
 Small, specific, and none of it blocked on hardware.
