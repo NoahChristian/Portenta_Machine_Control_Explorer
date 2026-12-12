@@ -172,7 +172,14 @@ def scan(root: Path, docs: list[Path]) -> list[str]:
                     p = own_path(w.rstrip(".,;:"))
                     if p is None:
                         continue
-                    if not (root / p).exists():
+                    # A LOCAL FILE IS NAMED BY ITS TEMPLATE. app/app_secrets.h
+                    # and tools/bench.local.ps1 are gitignored, so they exist
+                    # on a machine that has been set up and in no clone. This
+                    # passed for months on the bench and failed in the first
+                    # fresh clone it ran in (2026-12-12). The tracked
+                    # `<path>.example` is what a reader can open.
+                    if not (root / p).exists() and \
+                            not (root / (p + ".example")).exists():
                         bad.append(f"{rel}:{n}: path does not exist: {p}")
     return bad
 
@@ -242,8 +249,29 @@ def selftest() -> int:
                 fails += 0 if ok else 1
                 print(f"  {'ok  ' if ok else 'FAIL'}  {what}"
                       f"{'' if ok else f'  -> {found}'}")
+            # The template rule, with a template made here: the real local
+            # files exist on a set-up machine, where a case naming one would
+            # pass without testing anything.
+            local = "tools/_docscan_selftest_local.ps1"
+            tpl = root / (local + ".example")
+            tmp.write_text(f"`{local}` is local\n", encoding="utf-8", newline="\n")
+            for present, want, what in (
+                    (True, False, "a local file whose template is tracked"),
+                    (False, True, "a local file with no template")):
+                if present:
+                    tpl.write_text("", encoding="utf-8")
+                else:
+                    tpl.unlink(missing_ok=True)
+                found = scan(root, [tmp])
+                ok = bool(found) == want
+                fails += 0 if ok else 1
+                cases.append(("", want, what))
+                print(f"  {'ok  ' if ok else 'FAIL'}  {what}"
+                      f"{'' if ok else f'  -> {found}'}")
         finally:
             tmp.unlink(missing_ok=True)
+            (root / "tools" / "_docscan_selftest_local.ps1.example").unlink(
+                missing_ok=True)
         _ = td
 
     print(f"\n{len(cases) - fails} of {len(cases)} selftest cases as expected")
