@@ -10,6 +10,46 @@ say, `INFERRED_FROM_MBED.md` for what the mbed library believes, and
 devicetree, not about the hardware - when a claim here is really a
 hardware fact, it belongs on one of those three instead.
 
+## Using the shield in your own project
+
+The repository is a Zephyr module (`zephyr/module.yml`), so the shield can be
+used without the rest of it. Add it to your own `west.yml`:
+
+```yaml
+    - name: Portenta_Machine_Control_Explorer
+      url: https://github.com/NoahChristian/Portenta_Machine_Control_Explorer
+      revision: main            # or a commit, which is better
+      path: modules/pmc
+```
+
+or pass `-DZEPHYR_EXTRA_MODULES=<path to a checkout>`, then build any
+application with the shield:
+
+```
+west build -b arduino_portenta_h7/stm32h747xx/m7 <your app> \
+    -- -DSHIELD=arduino_portenta_machine_control
+```
+
+The module adds `boards/shields/` to the board roots and defines the one
+Kconfig option the shield's own source reads, `CONFIG_PMC_OPEN_PA1_ANALOG_SWITCH`
+(default y). That option used to live in `app/Kconfig`, where any other
+application lacked it, and `IS_ENABLED()` then read it as n: the shield closed
+the PA1 switch and AI2 read the Ethernet clock. It is in
+`boards/shields/arduino_portenta_machine_control/Kconfig.syscfg` now, sourced
+by `zephyr/Kconfig` when this is a module and by `app/Kconfig` when it is not.
+
+Checked 2026-12-12 in three setups, each with the option at y: Zephyr's
+`hello_world` built with the shield, taking this repository only through
+`ZEPHYR_EXTRA_MODULES`, and compiling `pmc_syscfg.c`; this application in a
+workspace made from `west.yml`, where the repository is the manifest and so
+also a module; and this application in a workspace where it is neither, whose
+image came out the same size as before the change, 1,156,948 bytes. None of
+the three has been flashed.
+
+The flash map in `pmc-partitions.dtsi` is **not** part of the shield. It
+belongs to this application's MCUboot layout, so your application gets the
+board's default partitions unless it includes that file.
+
 ## Root-level nodes (1)
 
 Arduino Portenta Machine Control (AKX00032) carrier.

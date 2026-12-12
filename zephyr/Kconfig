@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Noah Christian
+# SPDX-License-Identifier: Apache-2.0
+#
+# Kconfig for this repository loaded as a Zephyr module (zephyr/module.yml).
+# app/Kconfig sources the same file only when the module is not loaded.
+
+rsource "../boards/shields/arduino_portenta_machine_control/Kconfig.syscfg"

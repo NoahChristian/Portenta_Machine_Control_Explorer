@@ -1,0 +1,14 @@
+# This repository as a Zephyr module, so the Portenta Machine Control shield
+# can be used without the rest of it. Add the repository to your own west.yml,
+# or pass -DZEPHYR_EXTRA_MODULES=<path>, then build any application with
+#
+#   west build -b arduino_portenta_h7/stm32h747xx/m7 <app> \
+#       -- -DSHIELD=arduino_portenta_machine_control
+#
+# board_root makes boards/shields/ visible; the Kconfig carries the one option
+# the shield's own source reads. See docs/SHIELD.md.
+name: portenta_machine_control
+build:
+  kconfig: zephyr/Kconfig
+  settings:
+    board_root: .

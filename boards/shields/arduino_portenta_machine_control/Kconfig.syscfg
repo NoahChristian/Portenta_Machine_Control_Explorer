@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Noah Christian
+# SPDX-License-Identifier: Apache-2.0
+#
+# The option pmc_syscfg.c reads. It lives with the shield, not the application,
+# because the shield compiles that file into ANY application that names it:
+# defined only in app/Kconfig, the symbol was absent elsewhere, IS_ENABLED()
+# read it as n, and the shield CLOSED the PA1 switch, so AI2 read the 50 MHz
+# Ethernet clock.
+#
+# Sourced from exactly one place per build: zephyr/Kconfig when this
+# repository is loaded as a Zephyr module, app/Kconfig when it is not.
+#
+# NOT `depends on SHIELD_ARDUINO_PORTENTA_MACHINE_CONTROL`. That symbol, from
+# Kconfig.shield, reads n in this Zephyr even with the shield applied, and
+# depending on it made this option vanish and the switch close (measured
+# 2026-12-12: the symbol was absent from .config and the image grew 72 bytes).
+# Ungated costs nothing: only pmc_syscfg.c reads this, and only the shield
+# compiles that.
+
+config PMC_OPEN_PA1_ANALOG_SWITCH
+	bool "Open the PA1 analog switch, freeing AI2 from the RMII clock"
+	default y
+	help
+	  AI2 and the Ethernet RMII 50 MHz reference clock share the PA1/PA1_C
+	  pad pair on the STM32H747, joined by a single SYSCFG analog switch.
+	  Opening it separates them, which is what AI2 needs in order to read
+	  anything meaningful rather than a 50 MHz clock.
+
+	  Set this to n to leave that switch CLOSED. The only reason to do so
+	  is to test whether the Ethernet MAC needs it closed to receive its
+	  reference clock - with it closed, AI2 is measuring the clock and its
+	  readings are meaningless. PC2 and PC3 are unaffected either way, so
+	  AI0 and AI1 keep working regardless.
+
+	  This is a genuine either/or if it turns out the clock arrives on the
+	  PA1_C ball: one pad pair cannot serve an analog input and a 50 MHz
+	  clock at the same time. See docs/MEASURED.md in the repository this
+	  shield comes from.
