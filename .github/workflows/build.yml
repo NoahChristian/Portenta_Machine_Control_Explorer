@@ -27,19 +27,55 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      # ACTIONS PINNED BY COMMIT, with the release named beside each. A tag
+      # such as v7 can be moved to other code by whoever controls the action's
+      # repository; a commit cannot. Bump by resolving the new release's tag
+      # to its commit, and check its action.yml still says node24.
+
       # west init -l needs the manifest repository inside the workspace.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: ws/${{ env.REPO }}
 
-      - uses: actions/setup-python@v7
+      - id: py
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+
+      # CACHES, KEYED SO A CHANGE CANNOT HIDE BEHIND ONE. The workspace and the
+      # venv are keyed on west.yml, which pins every project and with Zephyr
+      # its Python requirements, so any manifest change is a cold run. The venv
+      # key also carries the exact Python, because a venv links to the
+      # interpreter that made it. West still runs `init` and `update` every
+      # time; on a hit, update only confirms each project is at its pin.
+      - name: Cache the workspace
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ws/zephyr
+            ws/modules
+            ws/bootloader
+            ws/Arduino_HTTP_HTML
+          key: ws-${{ runner.os }}-${{ hashFiles(format('ws/{0}/west.yml', env.REPO)) }}
+
+      - name: Cache the venv
+        id: venv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ws/.venv
+          key: venv-${{ runner.os }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles(format('ws/{0}/west.yml', env.REPO)) }}
+
+      - name: Cache the SDK
+        id: sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/zephyr-sdk-${{ env.SDK_VERSION }}
+          key: sdk-${{ runner.os }}-${{ env.SDK_VERSION }}-arm-zephyr-eabi
 
       - name: West and the workspace
         working-directory: ws
         run: |
-          python -m venv .venv
+          [ -x .venv/bin/python ] || python -m venv .venv
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           .venv/bin/pip install -q west
           .venv/bin/west init -l "$REPO"
@@ -57,13 +93,21 @@ jobs:
         working-directory: ws
         env:
           GH_TOKEN: ${{ github.token }}
+          SDK_HIT: ${{ steps.sdk.outputs.cache-hit }}
+          VENV_HIT: ${{ steps.venv.outputs.cache-hit }}
         run: |
-          west packages pip --install -- -q
-          pip install -q cmake==4.4.5 ninja==1.13.2
+          if [ "$VENV_HIT" != true ]; then
+            west packages pip --install -- -q
+            pip install -q cmake==4.4.5 ninja==1.13.2
+          fi
+          # Checked against their SHA-256 hashes, so a cached copy is verified
+          # rather than trusted; already-present blobs are not downloaded.
           west blobs fetch hal_infineon > /dev/null
-          west sdk install --version "$SDK_VERSION" -t arm-zephyr-eabi \
-            -d "$HOME/zephyr-sdk-$SDK_VERSION" \
-            --personal-access-token "$GH_TOKEN"
+          if [ "$SDK_HIT" != true ]; then
+            west sdk install --version "$SDK_VERSION" -t arm-zephyr-eabi \
+              -d "$HOME/zephyr-sdk-$SDK_VERSION" \
+              --personal-access-token "$GH_TOKEN"
+          fi
 
       - name: Checks that need no board
         working-directory: ws/${{ env.REPO }}
