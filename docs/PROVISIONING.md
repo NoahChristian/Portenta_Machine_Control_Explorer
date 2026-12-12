@@ -1,4 +1,4 @@
-# Provisioning: credentials and the write token
+# Provisioning: credentials, the write token and the hostname
 
 Nothing on this page is compiled into the firmware, and that is the point.
 
@@ -70,6 +70,33 @@ NVS holds it in the clear, deliberately. Hashing would defend against someone
 who can read the QSPI chip - but that someone is holding the board, and the
 terminals are right there. The token guards the network path, not the
 screwdriver, and the copy that mattered was the one that travels.
+
+## The hostname, so two boards can share a network
+
+Every image answers to `portentaexplorer.local` unless told otherwise, and two
+boards on one LAN answering to one name means mDNS answers for whichever
+replied last. A name stored in NVS replaces the compiled default at boot:
+
+```powershell
+pwsh tools/hostname_provision.ps1 -Name pmc-line2   # answers to pmc-line2.local
+pwsh tools/hostname_provision.ps1 -Clear            # back to portentaexplorer
+$env:PMC_HOST = 'pmc-line2'                         # where the other tools aim
+```
+
+On the shell it is `mdnsname set <name>` and `mdnsname clear`; `mdnsname`
+reports the name and whether it came from NVS or the image. The rule is one
+DNS label in lowercase: 1 to 63 of `a-z`, `0-9` and `-`, not starting or
+ending with `-`. The board and the script both apply it
+(`app/src/hostname_rule.c`), so a bad name is refused before it is stored.
+
+It applies at once, because Zephyr's mDNS responder reads the hostname on
+every query, and it survives every update for the same reason the token does.
+
+**Finding a renamed board.** Over serial the tools ask `mdnsname` and match
+its fixed `project portentaexplorer` line, not the hostname, so a renamed
+board is still told apart from the other Zephyr boards on the bench. Over the
+network they aim at `$env:PMC_HOST` when it is set and at the compiled default
+from `app/prj.conf` otherwise; `-Target` still overrides both.
 
 ## Example files carry placeholders only
 

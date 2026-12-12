@@ -1349,29 +1349,4 @@ static int pmc_net_init(void)
 
 SYS_INIT(pmc_net_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
-/*
- * `mdnsname` - what name this image actually answers to.
- *
- * A Kconfig string and the name on a label are two different things, and only
- * one of them is compiled in. This reads back the built value rather than
- * repeating the intended one, so a board that was flashed with the wrong
- * image says so instead of being quietly unreachable by the name on its case.
- */
-static int cmd_mdnsname(const struct shell *sh, size_t argc, char **argv)
-{
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
-
-	shell_print(sh, "hostname   %s", net_hostname_get());
-	shell_print(sh, "resolves   %s.local  (mDNS names are case-insensitive)",
-		    net_hostname_get());
-	shell_print(sh, "");
-	shell_print(sh, "No _http._tcp service record is advertised yet - there is");
-	shell_print(sh, "no web panel to point it at. It is registered alongside the");
-	shell_print(sh, "first real route, not before, because advertising a port");
-	shell_print(sh, "nothing listens on is worse than advertising nothing.");
-	return 0;
-}
-
-SHELL_CMD_REGISTER(mdnsname, NULL, "The mDNS name this image answers to.",
-		   cmd_mdnsname);
+/* `mdnsname` lives in hostname.c, with the provisioned name it reports. */

@@ -130,9 +130,11 @@ function Find-PmcPort {
         Picking by position has already sent a command to the wrong board in
         this project.
 
-        `mdnsname` answers with the hostname compiled into the image, so a
-        board that replies "portentaexplorer" is this project's firmware and
-        nothing else is. A board running something that does not implement the
+        `mdnsname` answers with a fixed "project portentaexplorer" line, so a
+        board that replies with it is this project's firmware and nothing else
+        is. Matched on the project line and not the hostname, which can now
+        be provisioned per board; firmware older than that line printed the
+        hostname, which was always portentaexplorer, so the match holds both. A board running something that does not implement the
         command simply does not answer, which is the correct outcome.
 
         Returns $null when nothing answers. Deliberately NOT falling back to
@@ -187,8 +189,17 @@ function Get-PmcHost {
     #>
     param([string]$Repo)
 
+    # A BOARD WITH A PROVISIONED NAME (mdnsname set, tools/hostname_provision.ps1)
+    # answers to that name and not to the compiled default. $env:PMC_HOST names
+    # it, so every tool follows without a -Target on each call.
+    if ($env:PMC_HOST) {
+        $h = $env:PMC_HOST.Trim().TrimEnd('.')
+        if ($h -notmatch '\.local$') { $h = "$h.local" }
+        return $h
+    }
+
     if (-not $Repo) { $Repo = Split-Path -Parent $PSScriptRoot }
-    $conf = Join-Path $Repo 'app\prj.conf'
+    $conf = Join-Path $Repo 'app/prj.conf'
     if (-not (Test-Path $conf)) {
         throw "$conf not found - cannot read the board's mDNS name"
     }

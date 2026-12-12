@@ -44,12 +44,14 @@ pwsh tools/install_mcuboot.ps1
 #    once per board
 pwsh tools/wifi_provision.ps1
 pwsh tools/token_provision.ps1
+pwsh tools/hostname_provision.ps1 -Name pmc-line2   # optional: a second board
+$env:PMC_HOST = 'pmc-line2'                         # ...and aim the tools at it
 
 # 5. Every later image goes over the network
 pwsh tools/otahttp.ps1 -Arm -Reset
 ```
 
-Then open `http://portentaexplorer.local/`. The build was measured from a
+Then open `http://portentaexplorer.local/`, or the name you provisioned. The build was measured from a
 fresh workspace on Windows and on Linux (Ubuntu 22.04), and it is what the
 CI (continuous integration) job in `.github/workflows/build.yml` runs; macOS
 is untested.

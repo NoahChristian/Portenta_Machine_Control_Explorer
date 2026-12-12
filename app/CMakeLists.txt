@@ -28,6 +28,8 @@ target_sources(app PRIVATE
     src/whoami_core.c
     src/health.c
     src/net.c
+    src/hostname.c
+    src/hostname_rule.c
     src/clock.c
     src/expander.c
     src/io_write.c
