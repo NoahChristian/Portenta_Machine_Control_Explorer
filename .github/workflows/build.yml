@@ -2,8 +2,9 @@
 # repository's own checks that need no board.
 #
 # What this proves: that a workspace made from west.yml on a machine that has
-# never seen this bench builds both halves, and that the committed generated
-# files still match their sources. What it does not: anything about hardware.
+# never seen this bench builds both halves, that the committed generated
+# files still match their sources, and that the units in tests/unit behave on
+# native_sim. What it does not: anything about hardware.
 #
 # The signing key is a throwaway made in the job, so the images it produces
 # are signed by a key nobody holds. That is deliberate. They are not uploaded.
@@ -117,6 +118,15 @@ jobs:
           python tools/docscan.py
           sh tools/test_flash0.sh
           sh tools/test_secrets_rule.sh
+
+      # The firmware's own source files, compiled for native_sim and run on
+      # the runner: the token compare, the /io form parser, the CANopen
+      # object dictionary and the hostname rule. tests/unit/README.md.
+      - name: Unit tests on native_sim
+        working-directory: ws
+        run: |
+          west twister -T "$REPO/tests/unit" -p native_sim/native/64 \
+            --inline-logs --outdir "$RUNNER_TEMP/twister-out"
 
       - name: A throwaway signing key
         working-directory: ws/${{ env.REPO }}

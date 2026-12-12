@@ -51,11 +51,14 @@ $env:PMC_HOST = 'pmc-line2'                         # ...and aim the tools at it
 pwsh tools/otahttp.ps1 -Arm -Reset
 ```
 
-Then open `http://portentaexplorer.local/`, or the name you provisioned. The build was measured from a
-fresh workspace on Windows and on Linux (Ubuntu 22.04), and it is what the
-CI (continuous integration) job in `.github/workflows/build.yml` runs; macOS
-is untested.
-The bench scripts in steps 3 to 5 (USB install, serial provisioning, upload)
+Then open `http://portentaexplorer.local/`, or the name you provisioned.
+
+The build was measured from a fresh workspace on Windows and on Linux
+(Ubuntu 22.04), and it is what the CI (continuous integration) job in
+`.github/workflows/build.yml` runs; macOS is untested. CI also runs the unit
+tests in [tests/unit](tests/unit/README.md) on `native_sim`, which covers the
+token compare, the `/io` form parser and the CANopen object dictionary
+without a board. The bench scripts in steps 3 to 5 (USB install, serial provisioning, upload)
 have only been run on Windows.
 [docs/WEST.md](docs/WEST.md) explains each workspace step,
 [docs/OTA.md](docs/OTA.md) the update path, and

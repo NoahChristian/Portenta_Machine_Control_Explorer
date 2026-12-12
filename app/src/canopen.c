@@ -8,6 +8,7 @@
 
 #include "canopen.h"
 #include "canbus.h"
+#include "co_sdo.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -53,61 +54,10 @@ LOG_MODULE_REGISTER(pmc_canopen, LOG_LEVEL_INF);
 #define CO_NMT_RESET_NODE 0x81U
 #define CO_NMT_RESET_COMM 0x82U
 
-/* SDO client command specifiers, by their top three bits. */
-#define CO_CCS_DOWNLOAD 0x20U   /* initiate download: the client writes */
-#define CO_CCS_UPLOAD   0x40U   /* initiate upload:   the client reads  */
-
-/* SDO server responses. */
-#define CO_SCS_UPLOAD   0x40U   /* + the size bits, see upload_cmd()  */
-#define CO_SCS_DOWNLOAD 0x60U
-#define CO_SCS_ABORT    0x80U
-
-/* The abort codes this node can produce, from CiA 301 table 22. */
-#define CO_ABORT_CS        0x05040001UL /* command specifier not valid     */
-#define CO_ABORT_READONLY  0x06010002UL /* write to a read-only object     */
-#define CO_ABORT_NO_OBJECT 0x06020000UL /* the object does not exist       */
-#define CO_ABORT_LENGTH    0x06070010UL /* data type or length mismatch    */
-#define CO_ABORT_NO_SUB    0x06090011UL /* the sub-index does not exist    */
-
 /*
- * The object dictionary, in full. Five entries, all mandatory in CiA 301,
- * and one of them writable.
- *
- * 0x1008 (manufacturer device name) IS ABSENT ON PURPOSE. It is a string,
- * strings longer than four bytes need a SEGMENTED transfer, and segmented
- * transfer is the first of the parts this node does not implement. An object
- * that exists but cannot be read is worse than one that is honestly missing:
- * a tool reading it would get an abort from the middle of a transfer rather
- * than "no such object", which is a harder thing to diagnose than an absence.
+ * The SDO command and abort codes, the object dictionary and its constant
+ * values are in co_sdo.h, beside the SDO server that answers from them.
  */
-#define CO_OD_DEVICE_TYPE  0x1000U
-#define CO_OD_ERROR_REG    0x1001U
-#define CO_OD_HB_TIME      0x1017U
-#define CO_OD_IDENTITY     0x1018U
-
-/*
- * DEVICE TYPE ZERO, WHICH IS A CLAIM AND NOT A PLACEHOLDER. 0x1000 carries
- * the CiA device profile a node conforms to - 401 for a generic I/O module,
- * which is what this board would be if anything here conformed to it. It does
- * not: there are no PDOs and no profile object dictionary. Zero means "no
- * standardized device profile", which is exactly true, and writing 0x191 here
- * would make a scanner report a DS-401 module that then answers none of the
- * profile's objects.
- */
-#define CO_DEVICE_TYPE 0UL
-
-/*
- * VENDOR ID ZERO, FOR THE SAME REASON. Vendor identifiers are assigned by
- * CiA and none has been assigned to this project. A made-up number is not a
- * harmless placeholder: the space is real and somebody owns whatever gets
- * invented.
- *
- * The product code is ASCII 'PMCE' so it is legible in a tool's hex view, and
- * it is vendor-specific - with vendor id zero it identifies this firmware on
- * this bench and claims nothing globally.
- */
-#define CO_VENDOR_ID    0UL
-#define CO_PRODUCT_CODE 0x504D4345UL  /* 'P' 'M' 'C' 'E' */
 
 /* ------------------------------------------------------------ state --- */
 
@@ -208,197 +158,52 @@ static void co_send_bootup(void)
 
 /* ------------------------------------------------------------ SDO --- */
 
-static void sdo_abort(uint16_t idx, uint8_t sub, uint32_t code)
-{
-	const uint8_t node = (uint8_t)atomic_get(&co_node);
-	uint8_t d[8];
-
-	d[0] = CO_SCS_ABORT;
-	sys_put_le16(idx, &d[1]);
-	d[3] = sub;
-	sys_put_le32(code, &d[4]);
-
-	co_tx(CO_ID_SDO_TX + node, d, 8);
-	atomic_inc(&n_sdo_abort);
-}
-
 /*
- * The command byte for an expedited upload response carries the number of
- * UNUSED bytes in bits 3..2, not the number of used ones. So four bytes is
- * 0x43 and one byte is 0x4F, which reads backwards and is a place to get it
- * wrong once.
+ * The answer is decided by pmc_co_sdo_serve() in co_sdo.c, which tests/unit
+ * runs on native_sim. What stays here is what has an effect: the counters,
+ * the transmit, and applying a write of the heartbeat time.
+ *
+ * A request refused by the state machine counts as received and as neither
+ * an answer nor an abort, which is why `sdo_rx` minus the two is a meaningful
+ * number: requests refused. Same shape as the CAN counters, where queued
+ * minus the outcomes is what is still in flight.
  */
-static uint8_t upload_cmd(uint8_t len)
-{
-	return (uint8_t)(CO_SCS_UPLOAD | 0x03U | ((4U - len) << 2));
-}
-
-/* Returns the width in bytes, or 0 for an object this node does not have. */
-static uint8_t od_read(uint16_t idx, uint8_t sub, uint32_t *val, uint32_t *abort)
-{
-	*abort = CO_ABORT_NO_OBJECT;
-
-	switch (idx) {
-	case CO_OD_DEVICE_TYPE:
-		if (sub != 0U) { *abort = CO_ABORT_NO_SUB; return 0; }
-		*val = CO_DEVICE_TYPE;
-		return 4;
-
-	case CO_OD_ERROR_REG:
-		if (sub != 0U) { *abort = CO_ABORT_NO_SUB; return 0; }
-		/*
-		 * Always zero, and that is not a stub: the error register's
-		 * bit 0 means "a generic error is present", and this node has
-		 * no error state to report through CANopen. Reporting a
-		 * fabricated bit would be worse than reporting none.
-		 */
-		*val = 0;
-		return 1;
-
-	case CO_OD_HB_TIME:
-		if (sub != 0U) { *abort = CO_ABORT_NO_SUB; return 0; }
-		*val = (uint32_t)atomic_get(&co_hb_ms);
-		return 2;
-
-	case CO_OD_IDENTITY:
-		switch (sub) {
-		case 0: *val = 4;               return 1;
-		case 1: *val = CO_VENDOR_ID;    return 4;
-		case 2: *val = CO_PRODUCT_CODE; return 4;
-		case 3: *val = id_revision;     return 4;
-		case 4: *val = id_serial;       return 4;
-		default: *abort = CO_ABORT_NO_SUB; return 0;
-		}
-
-	default:
-		return 0;
-	}
-}
-
-static void sdo_upload(uint16_t idx, uint8_t sub)
-{
-	const uint8_t node = (uint8_t)atomic_get(&co_node);
-	uint32_t val = 0, abort = 0;
-	const uint8_t len = od_read(idx, sub, &val, &abort);
-	uint8_t d[8];
-
-	if (len == 0U) {
-		sdo_abort(idx, sub, abort);
-		return;
-	}
-
-	memset(d, 0, sizeof(d));
-	d[0] = upload_cmd(len);
-	sys_put_le16(idx, &d[1]);
-	d[3] = sub;
-	sys_put_le32(val, &d[4]);   /* little endian, and only `len` of it is
-				       meaningful - the rest is padding the
-				       size bits above already accounted for */
-
-	co_tx(CO_ID_SDO_TX + node, d, 8);
-	atomic_inc(&n_sdo_ok);
-}
-
-static void sdo_download(uint16_t idx, uint8_t sub, const uint8_t *d, uint8_t dlc)
-{
-	const uint8_t node = (uint8_t)atomic_get(&co_node);
-	uint8_t resp[8];
-	uint32_t val;
-
-	/*
-	 * ONE WRITABLE OBJECT: the producer heartbeat time. Everything else in
-	 * the dictionary is a constant, and a node that accepts a write it
-	 * then ignores is the worst of the three possible behaviors.
-	 */
-	if (idx != CO_OD_HB_TIME) {
-		uint32_t throwaway = 0, abort = 0;
-
-		/* Does it exist at all? "Read-only" and "no such object" are
-		   different answers and a client acts differently on each. */
-		sdo_abort(idx, sub,
-			  od_read(idx, sub, &throwaway, &abort) != 0U
-				  ? CO_ABORT_READONLY : abort);
-		return;
-	}
-	if (sub != 0U) {
-		sdo_abort(idx, sub, CO_ABORT_NO_SUB);
-		return;
-	}
-	if (dlc < 6U) {
-		sdo_abort(idx, sub, CO_ABORT_LENGTH);
-		return;
-	}
-
-	/*
-	 * EXPEDITED ONLY. Bit 1 of the command byte is the expedited flag; a
-	 * client that opens a segmented download of a two-byte object is
-	 * doing something legal that this node cannot follow, and saying so
-	 * is better than taking the first four bytes and hoping.
-	 */
-	if ((d[0] & 0x02U) == 0U) {
-		sdo_abort(idx, sub, CO_ABORT_CS);
-		return;
-	}
-
-	/* UNSIGNED16, so the two bytes the client sent are the whole value and
-	   there is no range left to check. */
-	val = sys_get_le16(&d[4]);
-	atomic_set(&co_hb_ms, (atomic_val_t)val);
-
-	memset(resp, 0, sizeof(resp));
-	resp[0] = CO_SCS_DOWNLOAD;
-	sys_put_le16(idx, &resp[1]);
-	resp[3] = sub;
-	co_tx(CO_ID_SDO_TX + node, resp, 8);
-	atomic_inc(&n_sdo_ok);
-
-	LOG_INF("heartbeat time set to %u ms over SDO", (unsigned)val);
-}
-
 static void handle_sdo(const struct pmc_can_frame *f)
 {
-	uint16_t idx;
-	uint8_t sub, ccs;
+	const uint8_t node = (uint8_t)atomic_get(&co_node);
+	struct pmc_co_od od = {
+		.hb_ms = (uint16_t)atomic_get(&co_hb_ms),
+		.revision = id_revision,
+		.serial = id_serial,
+	};
+	uint8_t resp[8];
+	bool hb_written;
+	enum pmc_co_sdo_result r;
 
 	atomic_inc(&n_sdo);
 
-	/*
-	 * SDO IS NOT AVAILABLE IN THE STOPPED STATE, per CiA 301: a stopped
-	 * node answers NMT and produces its heartbeat, and nothing else. So
-	 * this returns without a reply rather than aborting - an abort would
-	 * be a reply, and the whole point of the state is that there is none.
-	 *
-	 * It counts as a request received and as neither an answer nor an
-	 * abort, which is why `sdo_rx` minus the two is a meaningful number:
-	 * requests refused by the state machine. Same shape as the CAN
-	 * counters, where queued minus the outcomes is what is still in
-	 * flight.
-	 */
-	if ((uint8_t)atomic_get(&co_state) == PMC_CO_STOPPED) {
+	r = pmc_co_sdo_serve(&od,
+			     (uint8_t)atomic_get(&co_state) == PMC_CO_STOPPED,
+			     f->data, f->dlc, resp, &hb_written);
+	if (r == PMC_CO_SDO_SILENT) {
 		return;
 	}
-
-	if (f->dlc < 4U) {
-		/* Too short to carry an index, so there is nothing to name in
-		   an abort. Dropped, and counted as a refused request. */
-		return;
+	if (hb_written) {
+		atomic_set(&co_hb_ms, (atomic_val_t)od.hb_ms);
 	}
 
-	ccs = f->data[0] & 0xE0U;
-	idx = sys_get_le16(&f->data[1]);
-	sub = f->data[3];
-
-	if (ccs == CO_CCS_UPLOAD) {
-		sdo_upload(idx, sub);
-	} else if (ccs == CO_CCS_DOWNLOAD) {
-		sdo_download(idx, sub, f->data, f->dlc);
+	co_tx(CO_ID_SDO_TX + node, resp, 8);
+	if (r == PMC_CO_SDO_ANSWER) {
+		atomic_inc(&n_sdo_ok);
 	} else {
-		/* Segmented transfer, block transfer and abort-from-client all
-		   land here. Named by code rather than ignored, so a client
-		   gets a diagnosis instead of a timeout. */
-		sdo_abort(idx, sub, CO_ABORT_CS);
+		atomic_inc(&n_sdo_abort);
+	}
+
+	if (hb_written) {
+		LOG_INF("heartbeat time set to %u ms over SDO", (unsigned)od.hb_ms);
 	}
 }
+
 
 /* ------------------------------------------------------------ NMT --- */
 

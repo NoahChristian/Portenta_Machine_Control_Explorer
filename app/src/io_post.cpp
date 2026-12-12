@@ -25,6 +25,7 @@ extern "C" {
 #include "health.h"
 }
 #include "io_post.h"
+#include "form_field.h"
 #include "io_write.h"
 #include "temp.h"
 #include "rs485.h"
@@ -52,38 +53,14 @@ static HtmlTplZephyrBody s_post = { s_body, sizeof(s_body), 0, false };
 static char s_reply[224];
 
 /*
- * One urlencoded field. Nothing is percent-decoded: every value this route
- * accepts is [A-Za-z0-9_-] by construction - a channel name, a verb, a token,
- * a number - so anything carrying an escape fails to match the allow-list,
- * which is the outcome wanted anyway. Decoding would add a parser whose bugs
- * all point at a 24 V output.
+ * One urlencoded field, by pmc_form_field() in form_field.c, which
+ * tests/unit runs on native_sim. Nothing is percent-decoded; form_field.h
+ * says why.
  */
-static const char *field(const char *body, const char *key,
-			 char *out, size_t cap)
+static inline const char *field(const char *body, const char *key,
+				char *out, size_t cap)
 {
-	const size_t klen = strlen(key);
-	const char *p = body;
-
-	while (p != nullptr && *p != '\0') {
-		const char *amp;
-
-		if (strncmp(p, key, klen) == 0 && p[klen] == '=') {
-			size_t n;
-
-			p += klen + 1;
-			amp = strchr(p, '&');
-			n = (amp != nullptr) ? (size_t)(amp - p) : strlen(p);
-			if (n >= cap) {
-				return nullptr;
-			}
-			memcpy(out, p, n);
-			out[n] = '\0';
-			return out;
-		}
-		amp = strchr(p, '&');
-		p = (amp != nullptr) ? amp + 1 : nullptr;
-	}
-	return nullptr;
+	return pmc_form_field(body, key, out, cap);
 }
 
 static size_t refuse(const char *why, ...)

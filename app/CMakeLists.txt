@@ -40,12 +40,14 @@ target_sources(app PRIVATE
     src/enc.c
     src/canbus.c
     src/canopen.c
+    src/co_sdo.c
     src/snapshot.c
     src/do_interlock.c
     src/persist.c
     src/httpd.c
     src/page_vars.cpp
     src/io_post.cpp
+    src/form_field.c
 )
 
 # Arduino_HTTP_HTML by PATH, deliberately, and not a vendored copy: the engine
